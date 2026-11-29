@@ -1,0 +1,38 @@
+# 镜像构建上下文里不需要的东西。
+#
+# 关键：**models/ 不能被排除** —— Dockerfile 直接 `COPY models/gemmaEmbedding/ /model/`
+# 把模型烘进镜像（构建期不联网）。代价是每次构建要向守护进程传 518MB 上下文。
+# （该目录不进 git，见 .gitignore；预置/刷新见 README「模型」一节。）
+#
+# 注意 .dockerignore 的语义：这里的排除项同时影响 COPY，所以别把需要的路径写进来。
+
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Python 环境与缓存
+.venv/
+.venv-gemma/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# 运行时数据（存储是卷，不是镜像内容）
+data/
+uploads/
+
+# 子项目（dataManager 的编排片段只是参考，不进镜像；移植过去后本目录会消失）
+deploy/
+
+# 测试与评测（镜像里不需要，`uv sync --no-dev` 也不装 dev 依赖）
+tests/
+eval_corpus/
+
+# 文档
+docs/
+*.md
+!README.md

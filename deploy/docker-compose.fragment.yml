@@ -1,0 +1,96 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# dataManager 编排片段（参考，勿直接改 dataManager 仓库）
+#
+# 用法：把下面两段 + 一个卷抄进 dataManager/docker-compose.yml 的 services/volumes。
+# 构建上下文指向本仓库根目录（含 Dockerfile）。若把本仓库放进
+# dataManager/vl-embedding/，把两处 context 改成 ./vl-embedding 即可。
+#
+# 平台与其它服务一致：默认 arm64（本机 amd64 调试时注释掉 platform）。
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  # REST：存储的唯一所有者（Qdrant + doc_store + 嵌入模型都在这个进程里）
+  vl-embedding-api:
+    image: vl-embedding-api:latest
+    build:
+      context: ../../vlEmbedding
+      dockerfile: Dockerfile
+      target: api
+      platforms:
+        - linux/arm64
+    platform: linux/arm64
+    container_name: data-manager-vl-embedding-api
+    restart: unless-stopped
+    volumes:
+      # Qdrant 本地文件 + SQLite 原文库。备份要单独做（同 openwebui_data）
+      - vl_embedding_data:/data
+    environment:
+      # 模型已烘进镜像；要换成挂载的模型就覆盖这一项（并挂上对应目录）
+      - EMBEDDING_MODEL_PATH=/model
+      - EMBEDDING_QDRANT_PATH=/data/qdrant
+      - EMBEDDING_DOC_STORE_PATH=/data/doc_store.db
+      # 注意：这里**不要**放 EMBEDDING_PUBLIC_URL。api 只返回**相对**路径
+      # （web/backend/routers/user.py 的 _image_uri），拼绝对 URL 的是 mcp 进程
+      # （src/api_client.py 的 get_public_url）—— 放在这个容器里是一行没有任何读者的死配置。
+      # ── 线程上限（**只在 QEMU 模拟下需要，真机可以去掉**） ──
+      # 实测：模拟 arm64 上跑一次嵌入会把**宿主机** CPU 拉到 1600%+ —— ORT 的
+      # inter-op 池、numpy/OpenBLAS、tokenizers 的 Rust 线程池各自按核数起线程，
+      # QEMU 逐指令模拟下自旋被放大。与你们 batch-render 限核是同一类问题。
+      # 三个变量都要给：它们分别管 OpenMP/OpenBLAS/ORT-intra，缺一个都还会转。
+      - EMBEDDING_ORT_THREADS=2
+      - OMP_NUM_THREADS=2
+      - OPENBLAS_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+    # 再用 CFS 配额兜一层。（没有同时加 cpuset：实测 "--cpuset-cpus 0-1 与上面
+    # 几个 env 同时给"会以 SIGABRT 崩在 ONNX session 创建处；cpuset 单独用又会因为
+    # os.cpu_count() 仍报 16 而把 16 个线程挤到 2 个核上、比不限还慢。）
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # MCP：纯 HTTP 代理。不加载模型、不打开 Qdrant、不碰磁盘
+  vl-embedding-mcp:
+    image: vl-embedding-mcp:latest
+    build:
+      context: ../../vlEmbedding
+      dockerfile: Dockerfile
+      target: mcp
+      platforms:
+        - linux/arm64
+    platform: linux/arm64
+    container_name: data-manager-vl-embedding-mcp
+    restart: unless-stopped
+    depends_on:
+      vl-embedding-api:
+        condition: service_healthy
+    environment:
+      - EMBEDDING_API_URL=http://vl-embedding-api:8001
+      - EMBEDDING_MCP_PORT=8103
+      # 拼「给人点开」的图片绝对 URL 用的对外地址 —— **必须挂在这里**：
+      # 只有 MCP 进程会拼绝对 URL（api 那边同名变量没有任何读者）。
+      # 图片出口还没定（见 README §5），所以现在留空 → 回落到 EMBEDDING_API_URL（内网地址，
+      # 浏览器打不开）。定了之后二选一：
+      #   - EMBEDDING_PUBLIC_URL=http://${SERVER_IP}/api/v1/vl-images   # core 两跳转发（推荐）
+      #   - EMBEDDING_PUBLIC_URL=http://${SERVER_IP}/vl-images          # nginx 直接放通
+    # 本服务被 dataManager 的 mcp-server「套壳」挂载（见 mcp-server-shell.md）：
+    # 他们那边加一行 mount(create_proxy("http://vl-embedding-mcp:8103/mcp"), namespace="kb")，
+    # OWUI 不需要再加连接条目。**也不要**给他们加 depends_on：后端不可达时他们照常启动。
+    # 刻意不进 nginx 的 depends_on：辅助能力起不来不该拖住平台入口
+    # （与你们对 mcp-server 的处理一致）
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8103/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  # Qdrant 向量 + SQLite 原文库。**备份要单独做**，别并进 backup-mongo
+  vl_embedding_data:

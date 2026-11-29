@@ -1,0 +1,23 @@
+# 行尾规范
+#
+# 为什么需要：本仓库在 Windows 上以 core.autocrlf=true 检出时，工作区所有文本文件
+# 都是 CRLF。多数文件无所谓，但「在 Linux 侧被直接解释」的文件会因此坏掉 ——
+# Dockerfile 的 `RUN ... \` 续行会带上 \r，容器里直接语法错误；
+# 入口脚本的 `set -e` 会变成 `set -e\r`。
+# 下面把这类文件钉死为 LF，`eol=lf` 的优先级高于 core.autocrlf。
+#
+# 排查手法：git ls-files --eol <path>    # 看 i/（索引）与 w/（工作区）两列
+
+* text=auto
+
+# 容器入口脚本由 /bin/sh 直接执行
+*.sh text eol=lf
+
+# 镜像构建脚本（CRLF 会破坏 `RUN ... \` 的续行）
+Dockerfile text eol=lf
+*/Dockerfile text eol=lf
+*/*/Dockerfile text eol=lf
+
+# compose / 模板文件
+*.template text eol=lf
+docker-compose*.yml text eol=lf
