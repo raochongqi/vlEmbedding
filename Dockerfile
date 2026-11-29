@@ -11,6 +11,9 @@
 # 真正防止 MCP 碰存储的是**它不挂数据卷**（compose 里它没有 vl_embedding_data），
 # 而不是镜像里有没有模型文件。
 #
+# 三个阶段：前端（node）→ Python 依赖（uv）→ 运行时。
+# 前端产物在运行时阶段被拷进 web/frontend/dist，FastAPI 同源托管到 "/"。
+
 # 构建:
 #   docker build -t vl-embedding .
 # 前置：models/gemmaEmbedding/ 必须已存在（怎么来见 README「模型」一节）。
@@ -27,11 +30,29 @@
 #   docker save vl-embedding | gzip > vl-embedding.tar.gz
 
 # ─────────────────────────────────────────────────────────────────────────────
+# 阶段 0：前端构建（node）——产出 web/frontend/dist
+# ─────────────────────────────────────────────────────────────────────────────
+# 只把 package*.json 先拷进来：改页面代码不会让 npm ci 这一层失效。
+# registry 用内网镜像，与上面 apt/PyPI 走镜像的做法一致（离线/内网机器也能构建）。
+FROM node:22-slim AS frontend
+
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
+
+WORKDIR /app/web/frontend
+
+COPY web/frontend/package.json web/frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web/frontend/ ./
+RUN npm run build
+
+# ─────────────────────────────────────────────────────────────────────────────
 # 阶段 1：Python 依赖（uv + uv.lock，--frozen 保证可复现）
 # ─────────────────────────────────────────────────────────────────────────────
 FROM python:3.12-slim-bookworm AS builder
 
-# 与 dataManager 的其它子服务一致：apt 走 USTC、PyPI 走清华
+# 国内网络/内网构建：apt 走 USTC、PyPI 走清华、npm 走 npmmirror
 ENV UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 ENV UV_EXTRA_INDEX_URL=https://pypi.org/simple
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv
@@ -78,6 +99,8 @@ RUN python /tmp/fetch_model.py --check-only --out /model && rm -f /tmp/fetch_mod
 # 新增顶层目录/文件时要同步这里（tests/、docs/、tools/ 运行期用不到，不进镜像）。
 COPY src/ ./src/
 COPY web/ ./web/
+# 前端产物：由阶段 0 构建，放在 `web/backend/main.py` 期待的路径上（同源托管到 "/"）
+COPY --from=frontend /app/web/frontend/dist ./web/frontend/dist
 COPY cli.py mcp_server.py pyproject.toml uv.lock README.md ./
 
 # ── 默认按 api 跑（MCP 服务由 compose 覆盖 command 与健康检查）────────────────

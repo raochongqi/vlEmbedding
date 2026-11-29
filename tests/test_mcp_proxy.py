@@ -106,7 +106,7 @@ class TestRegistry:
     def test_dangerous_and_unverified_tools_are_not_exposed(self):
         registered = list_registered_tools()
         for name in (
-            "delete_file",  # 已撤出 AI 面：挂载到 dataManager 的只读 MCP 面
+            "delete_file",  # 已撤出 AI 面：破坏性操作留给人与页面
             "add_file",  # 写入可靠性未验证
             "clear_collection",  # 一次抹掉整库
             "get_node_image",  # 图片通道已移除

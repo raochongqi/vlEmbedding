@@ -44,7 +44,7 @@ from PIL import Image as PILImage
 
 from src.api_client import ApiClient, ApiError
 
-#: 现在是 2 个只读工具。delete_file 已撤出 AI 面（本服务要挂到 dataManager 的只读
+#: 现在是 2 个只读工具。delete_file 已撤出 AI 面（"删哪一份"是人该拍的板，不该
 #: mcp-server 后面，破坏性工具不该从挂载通道混进去）；add_file 已停用（写入可靠性未验证）、
 #: clear_collection 已移除（一次抹掉整库太危险）、get_node_image 已移除（图片改走 HTTP URL）。
 EXPECTED_TOOLS = {"query", "get_collection_info"}
@@ -372,7 +372,7 @@ async def run_tests(
                         )
 
                 # ---------- 删除：MCP 侧已不提供，改由 REST 做（并验证完整绑定） ----------
-                # delete_file 已从 AI 面撤下（套壳到 dataManager 的只读 MCP 面），
+                # delete_file 已从 AI 面撤下（破坏性操作留给人与页面），
                 # 所以这里不可能再经 MCP 调它；删除路径本身仍由 REST 拥有。
                 print("\n[8] 删除（REST：向量 + 原文一起删）")
                 removed = api.delete_file(file_id=file_id, collection=collection)

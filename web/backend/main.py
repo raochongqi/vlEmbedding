@@ -9,9 +9,10 @@ Web UI 后端主入口。
 * ``FastAPI(title="Embedding Web UI", description=..., version="0.1.0", lifespan=...)``
 * ``CORSMiddleware(allow_origins=settings.cors_origins, allow_credentials=True,
   allow_methods=["*"], allow_headers=["*"])``
-* ``GET /`` 返回服务名/版本/docs 路径，``GET /health`` 健康检查
+* ``GET /meta`` 返回服务名/版本/docs 路径，``GET /health`` 健康检查
 * ``include_router(user_router, prefix=settings.api_prefix)`` 与 admin 同理
-* 前端产物存在时挂到 ``/``（``StaticFiles(directory=frontend/dist, html=True)``）
+* 前端产物存在时挂到 ``/``（``mount_frontend(app, FRONTEND_DIST)``）——**页面占首页**，
+  原来的元信息 JSON 因此挪到 ``/meta``
 * ``uvicorn.run("web.backend.main:app", host=..., port=8001)``
 
 本仓库的适配：启动时用 ``init_app_context`` 把 ``settings`` 里的 Qdrant 与
@@ -91,9 +92,13 @@ app.add_middleware(
 )
 
 
-@app.get("/", tags=["meta"])
-async def root() -> dict[str, str]:
-    """服务元信息"""
+@app.get("/meta", tags=["meta"])
+async def meta() -> dict[str, str]:
+    """服务元信息。
+
+    页面（`web/frontend/dist`）占用了 `/`，所以这段 JSON 挪到这里：
+    机器可读的握手信息与「人打开首页看到的界面」不该抢同一个地址。
+    """
     return {"name": "Embedding Web UI", "version": "0.1.0", "docs": "/docs"}
 
 
@@ -117,9 +122,30 @@ app.include_router(user_router, prefix=settings.api_prefix)
 app.include_router(admin_router, prefix=settings.api_prefix)
 
 
-frontend_dist = Path(__file__).parent.parent / "frontend" / "dist"
-if frontend_dist.exists():
-    app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="static")
+#: 前端构建产物目录（`npm run build` 的输出；仓库里不进 git）
+FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+
+
+def mount_frontend(app: FastAPI, dist_dir: Path) -> bool:
+    """把前端构建产物挂到 `/`（单页应用，无客户端路由）。
+
+    必须在所有 API 路由注册**之后**调用：Starlette 按注册顺序匹配，先匹配先赢，
+    所以 `/api/**`、`/health`、`/meta`、`/docs` 仍由各自的路由处理，其余路径才落到静态文件。
+
+    Args:
+        app: FastAPI 应用实例
+        dist_dir: 构建产物目录（含 `index.html`）
+
+    Returns:
+        是否挂载成功。目录不存在时返回 False（开发模式只跑 API、还没构建前端时是正常状态）。
+    """
+    if not dist_dir.is_dir():
+        return False
+    app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="static")
+    return True
+
+
+mount_frontend(app, FRONTEND_DIST)
 
 
 if __name__ == "__main__":

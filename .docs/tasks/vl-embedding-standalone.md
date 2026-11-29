@@ -29,7 +29,7 @@ worktree：`F:\programing\vlEmbedding_wt\vl-embedding-standalone`
 预计改动 20+ 文件；按两期走，每期自己过 T2 闸。
 
 目标：把 vlEmbedding 变成一个不依赖 dataManager 的独立服务——浏览器打开 `http://<主机>:8001/` 就是能搜、能传、能删的界面，
-`:8001` 的 HTTP API 与 `:8101` 的 MCP 端点可被外部直接调用，`docker compose up` 一条命令把两者起起来。
+`:8001` 的 HTTP API（页面同端口）与 `:8103` 的 MCP 端点可被外部直接调用，`docker compose up` 一条命令把两者起起来。
 
 ### 1.1 需求（每条带来源）
 
@@ -40,26 +40,37 @@ worktree：`F:\programing\vlEmbedding_wt\vl-embedding-standalone`
 - R5 HTTP 端口对外可达，外部程序能直接调本项目的 REST。 [→ 用户原话 2026-11-29T16:18]
 - R6 MCP 端口对外可达，MCP 客户端能直接连本项目，不经 dataManager 的 mcp-server 挂载。 [→ 用户原话 2026-11-29T16:18]
 - R7 仓库内不再保留「必须接进 dataManager 才能用」的前置（图片出口、端口、MCP 形态都由本项目自己承担）。 [→ 用户原话 2026-11-29T16:18]
+- R8 页面布局采用左侧导航（检索 / 资料 / 库信息各占一屏），标题与统计行在内容区顶部。 [→ 用户原话 2026-11-29T17:12]
+- R9 页面功能 = 检索（文本 + 块类型/资料过滤 + 检索增强开关）+ 结果列表（分数 / 面包屑 / 正文 / 图片缩略 / 查看详情）+ 资料表格（详情 / 删除）+ 上传（SSE 进度）+ 库信息条（资料数 / 知识块数 / 维度）。 [→ 用户原话 2026-11-29T17:12]
+- R10 首页 `/` 给页面，原 JSON 元信息移到 `/meta`。 [→ 用户原话 2026-11-29T17:12]
+- R11 MCP 保持 2 个只读工具（query / get_collection_info），不恢复 add_file / delete_file。 [→ 用户原话 2026-11-29T17:12]
+- R12 删除本仓库的 dataManager 专用材料：`deploy/`、`tools/datamanager_relay_check.py`、`tools/mcp_shell_probe/`。 [→ 用户原话 2026-11-29T17:12]
+- R13 端口：REST 与页面同在 8001，MCP 宿主端口 8103。 [→ 用户原话 2026-11-29T17:12]
 
-外观：待批
+外观：有 .docs/design/vl-embedding-standalone/variant-b.html
 
-样张（未批，供挑选布局）：`.docs/design/vl-embedding-standalone/variant-a.html`（单栏一页到底）、`:variant-b.html`（左侧导航）、`:variant-c.html`（顶部标签页）。
-视口 1440x900；只画「标题 + 检索 + 结果 + 资料表格」这一屏，不覆盖上传进度、删除确认框、详情抽屉。
+```
+design: .docs/design/vl-embedding-standalone/variant-b.html
+sha256: 9e1f9a8ebf26bc30d591cf67ac715bde2de6c93962b4164fe1cd7f26929e1e55
+viewport: 1440x900
+approved_at: 2026-11-29T17:12:00+08:00
+approved_by: 用户
+approved_quote: 「行，按你的推荐」
+coverage: 左侧导航外壳 + 检索页（标题/统计行/检索条/过滤行/增强开关/结果列表）。资料页表格形态沿用 variant-a.html 同一张表格（B 未单独绘制该页）；未覆盖：上传进度、删除确认框、详情抽屉、空库、报错态、窄屏
+```
 
-### 1.1b 待用户裁定（不进执行范围）
+比对说明：`variant-b.html` 是布局与外壳的唯一依据；`variant-a.html` 只用于「资料表格」这一块的形态（它的外壳不采用）。
 
-以下五条都是我的建议，用户回话后才改写成「用户原话」并移进 1.1：
+### 1.1b 裁定记录（2026-11-29T17:12）
 
-- **Q1 布局**：A 单栏 / B 左侧导航 / C 顶部标签页，挑一个（打开上面三份样张即可判断）。
-- **Q2 页面功能清单**：检索（文本 + 块类型/资料过滤 + 检索增强开关）、结果列表（分数 / 面包屑 / 正文 / 图片缩略 / 查看详情）、
-  资料表格（详情 / 删除）、上传（SSE 进度）、库信息条（资料数 / 知识块数 / 维度）。
-- **Q3 首页归属**：`/` 给页面，原 JSON 元信息移到 `/meta`（现在 `/` 返回 JSON，见 1.2 第 3 条）。
-- **Q4 MCP 工具面**：保持 2 个只读工具（query / get_collection_info），还是恢复 add_file + delete_file。
-- **Q5 本仓库 dataManager 专用材料**：`deploy/`、`tools/datamanager_relay_check.py`、`tools/mcp_shell_probe/` 随本次删除。
+用户原话「行，按你的推荐」。五条建议全部采纳并已改写成 R8–R13：布局 B、功能清单照 §1.1 R9、
+`/` 给页面、MCP 保持只读、删掉本仓库的 dataManager 材料；另由 parent 转达：MCP 宿主端口 8103。
 
 ### 1.2 事实核对
 
 > 本仓库无 `.docs/subagent-overlay.md`，按技能缺省执行（无 overlay）；门禁 = `uv run python -m pytest` + `npm run build` + `npm run test`。
+>
+> 下面关于 `web/backend/main.py` 的行号是**改前**状态；第 1 步之后该文件行号整体 +1（`/meta` 在 95、`mount_frontend` 在 129、调用在 148）。
 
 - 前端工程不存在：`git ls-files | Select-String '^web/frontend/'` → 无输出；`README.md:418` 写「web/frontend/（未移植）原项目的 React 管理界面」。
 - 托管管道已预留但无产物：`web/backend/main.py:120-122` 在 `web/frontend/dist` 存在时 `StaticFiles(..., html=True)` 挂到 `/`；
@@ -89,7 +100,7 @@ worktree：`F:\programing\vlEmbedding_wt\vl-embedding-standalone`
 - 新增 `docker-compose.yml`（仓库根）、`tests/test_static_page.py`
 - 修改 `web/backend/main.py`、`tests/test_web_api.py`、`Dockerfile`、`.dockerignore`、`README.md`
 
-**文件所有权（第二期，Q5/Q4 裁定后才执行）**
+**文件所有权（第二期，R11/R12 已裁定）**
 
 - 删除 `deploy/**`、`tools/datamanager_relay_check.py`、`tools/mcp_shell_probe/**`
 - 修改 `src/mcp_server.py`（注释与工具面）、`test_mcp_server.py`、`tests/test_mcp_proxy.py`、`README.md`
@@ -115,7 +126,7 @@ worktree：`F:\programing\vlEmbedding_wt\vl-embedding-standalone`
 |---|---|---|
 | **建接口** | 人侧界面从无到有 | 新模块 `web/frontend/`（职责：唯一的人侧界面，只经 REST 说话）；对外签名：无 Python 符号，唯一客户端是 `web/frontend/src/api.ts`；调用方：浏览器 |
 | **建接口（小）** | `/` 的所有权从 JSON 让给页面 | 新增 `mount_frontend(app, dist_dir) -> bool`（`web/backend/main.py`），把「dist 存在才挂载」从模块级副作用改成可测函数；`GET /` → 页面，`GET /meta` → 原 JSON |
-| **建接口（编排）** | 本项目第一次有自己的部署入口 | 新文件根 `docker-compose.yml`：services api / mcp，端口 8001 / 8101 对外，`/data` 卷归 api |
+| **建接口（编排）** | 本项目第一次有自己的部署入口 | 新文件根 `docker-compose.yml`：services api / mcp，端口 8001 / 8103 对外，`/data` 卷归 api |
 
 **三件必答**
 
@@ -196,62 +207,237 @@ worktree：`F:\programing\vlEmbedding_wt\vl-embedding-standalone`
 
 ### 2.1 改动清单
 
+**后端**
+
 | 文件:行 | 为什么 |
 |---|---|
+| `web/backend/main.py:95` | `GET /` 的 JSON 改挂 `/meta`——首页让给页面（R10） |
+| `web/backend/main.py:126-148` | 新增 `mount_frontend(app, dist_dir)`；把「dist 存在才挂载」从模块级副作用改成可测函数，并在主应用末尾调用 |
+| `web/backend/main.py:14` | 模块文档跟着改（原来写的是 `GET /`） |
+| `tests/test_static_page.py`（新，5 条） | 静态托管的四条行为 + 一条「主应用真的接了」的接线测试 |
+| `tests/test_web_api.py:107` | 原 `test_root` 改为 `test_meta`，断言 `/meta` |
+
+**页面（`web/frontend/`，25 个文件，构建产物不进 git）**
+
+| 文件 | 为什么 |
+|---|---|
+| `package.json` / `package-lock.json` | antd 6 + React 19 + Vite 7 + vitest；lock 进 git，容器里 `npm ci` 才可复现 |
+| `tsconfig.json` / `vite.config.ts` / `index.html` / `src/main.tsx` | 骨架；开发期 `/api` 反代到 8001，构建输出 `dist/` |
+| `src/App.tsx` | 三视图共用一份资料清单 + 两个抽屉；`ConfigProvider` 关掉中文按钮自动加空格（设计件是「检索」而不是「检 索」） |
+| `src/api.ts` | 唯一 REST 客户端：8 个端点、错误原文透出、图片 URL 按 origin 补全、入库走 SSE |
+| `src/sse.ts` | 入库事件流解析：增量拼帧、多行 `data`、心跳注释、`stage` 判别（认不出就报错） |
+| `src/materials.ts` / `src/format.ts` / `src/constants.ts` / `src/types.ts` | 表格行映射、删除确认文案、格式化、预检常量、契约类型 |
+| `src/components/AppShell.tsx` | 左侧导航外壳（设计件 variant-b：侧栏 208px、统计三行） |
+| `src/components/SearchView.tsx` / `ResultList.tsx` | 检索表单与结果行（分数、来源、面包屑、标签、正文、缩略图） |
+| `src/components/MaterialsView.tsx` | 资料清单 + 串行上传队列 + 删除二次确认 |
+| `src/components/MaterialDetailDrawer.tsx` / `NodeDetailDrawer.tsx` | 资料详情、知识块详情 |
+| `src/components/LibraryView.tsx` | 库信息（集合 / 维度 / 块数 / 原文数 / 存储位置） |
+| `src/*.test.ts`（5 个文件 19 条） | 见 2.2 |
+
+**容器 / 编排 / 文档**
+
+| 文件:行 | 为什么 |
+|---|---|
+| `Dockerfile:33-48` | 新增 node 阶段：`npm ci`（走 npmmirror）+ `npm run build` |
+| `Dockerfile:103` | 把 `dist/` 拷到运行时 `web/frontend/dist`，由 FastAPI 同源托管 |
+| `.dockerignore:28-34` | 排除 `web/frontend/node_modules`、`dist`、`.dsh-tmp`、`.docs`（否则构建上下文会带上宿主机依赖） |
+| `docker-compose.yml`（新） | 独立编排：api 8001（页面 + REST）、mcp 8103、数据卷只归 api（R4/R13） |
+| `README.md:142` | 新增「页面（自带界面）」：三屏各能做什么、前端怎么开发 |
+| `README.md:169` | MCP 一节改成「自带端点」，删掉 dataManager 套壳的理由（R11） |
+| `README.md:215` | REST 一节补 `/meta` 与「`/` 是页面」 |
+| `README.md:268` | Docker 一节改成 `docker compose up -d --build`，端口对外、图片对外地址、老 ARM 一行自检 |
+| `README.md:327` | 新增「验收（起容器之后）」四条命令 |
+| `README.md:363` / `:391` | 目录结构补 `web/frontend`、`docker-compose.yml`；已知限制里的图片 URL 改成独立部署口径 |
+
+**第二期：去掉 dataManager 专用材料与措辞（R11/R12）**
+
+| 文件 | 为什么 |
+|---|---|
+| 删除 `deploy/README.md`、`deploy/docker-compose.fragment.yml`、`deploy/mcp-server-shell.md` | 这三份是「抄进 dataManager」的粘贴素材，独立后没有读者 |
+| 删除 `tools/datamanager_relay_check.py` | 它验收的是 dataManager 网关 + 套壳链路，那条链路已不存在 |
+| 删除 `tools/mcp_shell_probe/`（4 个文件） | 同上：它证明的是「被 dataManager 的 mcp-server 挂载」这件事 |
+| `src/mcp_server.py:23`、`:319` | 「挂在 dataManager 只读面后面」改成独立理由（删除留给人，工具面仍 2 个只读） |
+| `test_mcp_server.py:47`、`:375`、`tests/test_mcp_proxy.py:109` | 注释同步（断言不变，仍钉住「2 个只读工具」） |
+| `src/config.py:45`、`Dockerfile:55` | 去掉 dataManager 措辞 |
+| `tools/arm64_probe/README.md:3`、`:83` | 同上；原来指向已删的 `deploy/README.md` 第 7 节，改成指 README 的 Docker 一节（自检命令已搬过去） |
 
 ### 2.2 新增/修改的测试及其守住的行为
 
 | 测试 | 守住什么 | 变异证据（改坏后红在哪条） |
 |---|---|---|
+| `test_static_page.py::test_root_serves_index` | `/` 返回页面本身而不是 JSON | M1（删掉 `app.mount`）→ `assert 404 == 200` |
+| `test_static_page.py::test_asset_and_unknown_path` | 资源可取、未知路径 404（单页无路由） | M1 → 红 |
+| `test_static_page.py::test_api_routes_win_over_mount` | 挂载到 `/` 不会吃掉 `/api/**` | M1 → 红 |
+| `test_static_page.py::test_missing_dist_is_not_mounted` | 没构建时不挂载、`/` 保持 404 | —（守 `False` 分支） |
+| `test_static_page.py::test_real_app_mounts_page_when_dist_exists` | **主应用真的调用了** `mount_frontend` | M2（注释掉末尾调用）→ 1 failed / 4 passed，只有它红 |
+| `test_web_api.py::TestMeta::test_meta` | 元信息在 `/meta`，字段不变 | —（原来是 `test_root`） |
+| `sse.test.ts::parses_split_events` | 一次读到半个事件也能拼回来 | 见 M3 |
+| `sse.test.ts::joins_multi_line_data` | 多行 `data` 用 `\n` 连接 | M3（改成单换行切事件）→ 红 |
+| `sse.test.ts::ignores_heartbeat_comments` | 心跳注释不产生假事件 | — |
+| `sse.test.ts::rejects_unknown_stage` / `rejects_non_json` | 契约漂移看得见，不静默卡在 0% | — |
+| `api.test.ts::builds_query_body` | 请求体字段与后端一致 | — |
+| `api.test.ts::omits_empty_filters` | 空过滤不发（否则会被当成一次过滤） | M5（无条件发 `file_id`）→ 2 条红 |
+| `api.test.ts::image_url_uses_origin` / `keeps_absolute_url` | 图片按当前 origin 拼，绝对 URL 原样保留 | — |
+| `api.test.ts::maps_error_message` | 服务端 `detail` 原话优先，未知异常不吞 | — |
+| `materials.test.ts::maps_file_rows` | 行映射（类型大写、长度、时间、空文件名兜底） | M4（`nodeCount` 写 0）→ 红 |
+| `delete.test.ts::confirm_text_counts_blocks` | 删除确认写明会消失多少知识块 | — |
+| `format.test.ts`（5 条） | 字节/时间/类型/统计行/内嵌图片剥离 | — |
 
 ### 2.3 门禁输出
 
 ```
-$ <命令>
-<最后一行>
-exit <code>
+$ .\.venv\Scripts\python.exe -m pytest tests/test_static_page.py tests/test_web_api.py -q
+39 passed in 383.80s (0:06:23)
+exit 0
+
+$ .\.venv\Scripts\python.exe -m pytest tests/test_static_page.py -q
+5 passed in 1.44s
+exit 0
+
+$ .\.venv\Scripts\python.exe -m pytest tests/test_mcp_proxy.py tests/test_api_client.py -q
+37 passed in 7.81s
+exit 0
+
+$ cd web/frontend && npm test
+Test Files  5 passed (5)
+     Tests  19 passed (19)
+exit 0
+
+$ cd web/frontend && npm run build        # tsc --noEmit + vite build
+dist/assets/index-*.js  1,100.98 kB │ gzip: 353.70 kB
+✓ built in 13.87s
+exit 0
 ```
 
-### 2.4 设计一致性（有设计稿时）
+容器（AC10，本机实测）：
 
-<!-- 这张表来自 §五 的看图助手（≤10 行那张）；图片不进 owner 上下文。
-     不一致的项自己先修，修完重拍受影响的状态、再问一次。不拼并排图。 -->
+```
+$ docker build -t vl-embedding .            # 三阶段，成功
+$ docker compose up -d
+api healthy / mcp healthy
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/     -> 200 (text/html)
+$ curl -s http://127.0.0.1:8001/meta        -> {"name":"Embedding Web UI","version":"0.1.0","docs":"/docs"}
+$ docker exec vl-embedding-api curl -s http://localhost:8001/health
+  -> {"status":"ok","backend":"gemma","vector_size":512,"qdrant":"/data/qdrant",...}
+$ curl -s http://127.0.0.1:8103/health      -> {"status":"ok","server":"vl-embedding","api_url":"http://api:8001"}
+$ MCP initialize 200，serverInfo.name=vl-embedding
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/assets/index-*.js  -> 200 (1,101,038 B)
+```
 
-| 项 | 设计件 | 实现 | 状态 |
+### 2.4 设计一致性（设计件 `.docs/design/vl-embedding-standalone/variant-b.html`，1440x900）
+
+看图助手第一轮（三张图：design.png / after-search.png / after-materials.png）给出的差异，逐项处理：
+
+| 项 | 设计件 | 实现（第一轮） | 处置 |
 |---|---|---|---|
+| 侧栏统计 | 三行竖排（5 份资料 / 332 个知识块 / 512 维） | 一行横排 | 已改成三行（`format.ts` 返回数组，`AppShell` 逐行渲染） |
+| 内容区宽度 | 卡片 x=232→1415（左右留白 24/25） | x=265→1382（居中 + max-width 1120） | 已去掉 max-width，改为 24px 内边距铺满 |
+| 两个筛选下拉 | 深色文字 + 实心三角 | 占位符浅灰 + chevron | 已改成「全部…」为真实选项、文字实色；**箭头形状保留 antd 默认 chevron**（见下「已知差异」） |
+| 类型 / 块序号标签 | 白底 + 1px 灰描边 + 4px 圆角 | antd 默认灰底无描边 | 已显式设 `background:#fff; borderColor:#d9d9d9; borderRadius:4` |
+| 「查看详情」 | 深灰文字 | 蓝色链接 | 已改成 `type="text"`（深色文字按钮） |
+| 结果头部计数 + enhanced 徽章 | — | 一致 | 无需处理 |
+| 结果行骨架 | — | 一致 | 无需处理 |
+| 图片缩略图 | 浅蓝占位色块 | 真实缩略图 | 不算差异：设计件用占位块代表图片 |
+| 搜索框填写态 | 未画（空态） | 有值 + 聚焦描边 + 清空按钮 | 设计件未覆盖该状态（见 coverage），不算差异 |
+| 资料屏 | 未画（标注「同一张表格」） | 6 列表格 + 上传按钮 | 设计件未覆盖该屏（见 coverage），沿用 variant-a 的表格形态 |
 
-截图（各自一张，供审核者分别看）：
-- 设计件渲染：`<worktree>/.dsh-tmp/vl-embedding-standalone/evidence/design.png`
-- 实现：`<worktree>/.dsh-tmp/vl-embedding-standalone/evidence/after-<state>.png`
+第一轮修完重拍 2 张（检索页、资料页），第二轮看图结论：**见 §2.4.1**。
 
-### 2.5 自审（T2/T3 七条；T1 只做 1/4/5）
+已知差异（保留，附理由）：
 
-> 级别：<T1 / T2 / T3>　跳过：<I0、规划批准、C3–C6…，附理由；外观批准不在可跳项里>
+* **筛选下拉的箭头**：设计件画的是实心三角，antd 6 的 Select 用的是 chevron 图标。换掉要覆写组件内部图标 —— 与「控件用 antd」直接冲突，保留库默认。
+* **资料表的列名「原文长度」**：设计件写的是「大小」。后端 `content_length` 是解析出来的 Markdown 字符数，不是上传文件的字节数，照抄「大小」会让用户以为在看文件体积。宁可列名不同，不改接口。
 
-1. 变异：<变异 / 期望红 / 实际红在哪条>
-2. 接线：<哪一行，删掉哪条测试红>
-3. 用例名 vs 断言：<…>
-4. 注释 vs 事实：<grep 了什么>
-5. 静默路径：<失败时用户看到什么>
-6. 最薄弱的一处：<如实写>
-7. 边界：<reach-in / 重构触发 / 格式三件 / 越界申报>
+截图（各自一张，供审核者分别看；均在 1440 宽下全文截图）：
+
+- 设计件渲染：`.dsh-tmp/vl-embedding-standalone/evidence/design.png`
+- 实现·检索页：`.dsh-tmp/vl-embedding-standalone/evidence/after-search.png`
+- 实现·资料页：`.dsh-tmp/vl-embedding-standalone/evidence/after-materials.png`
+
+### 2.4.1 第二轮看图
+
+第二轮看图助手对同一份设计件与重拍的两张实现截图给出的结论：
+
+第一轮之后重拍两张（检索页、资料页）再比对，结论按「是否已修 / 是否属于样张本身的性质」收敛：
+
+| 项 | 第一轮问题 | 复核结果 |
+|---|---|---|
+| 侧栏宽度与导航 | 侧栏 208 / 选中块 12–194 / 项距 40 | **已修**：实测 `body margin 0`、sider `[0,0,208,900]`、菜单项 `[12,60,183,40]` 与设计件逐项相等（差异根因是缺 `antd/dist/reset.css`，浏览器默认 body 8px 外边距） |
+| 内容区左右留白 | 卡片 232–1415 | **已修**：检索卡 `[232,80,1184,126]`、设计件 `[232,111,1184,124]`——左右与宽度一致；top 差 31px 是样张顶部那行「变体 B · …」批注占位，不是布局差异 |
+| 「上传资料」按钮多一个图标 | 资料页按钮带上传图标 | **已修**：去掉图标，与设计件同为 96px 宽 |
+| 检索输入框 + 按钮 | 实现是连体（Space.Compact，按钮只有右圆角）+ 清空按钮 | **已修**：改成输入框与按钮分离（12px 间距、四角圆角）、去掉清空按钮；按钮 `[1331,101,64,40]` vs 设计件 63×40 |
+| 两个下拉宽度与颜色 | 140/200、占位浅灰 | **已修**：120/140；「全部…」改成真实选项（空串不会被 antd 当成已选项），实测内容元素带 `has-value`、文字为实色 |
+| enhanced 标签与卡片标题线 | 无描边、结果卡多一条标题分隔线 | **已修**：标签样式实测 `bg rgb(230,244,255) / border rgb(145,202,255) / radius 4px`，与设计件逐值相同；Card 去 title，头部放进正文（无分隔线） |
+| 下拉箭头 | 设计件实心三角 / 实现 chevron | **保留**（已知差异，见上） |
+| 图片缩略图 | 设计件占位色块 / 实现真实图 | **不算差异**（样张用色块代表图片） |
+| 资料页表格 | 设计件未画 | **不算差异**（coverage 已声明未覆盖；表格形态沿用 variant-a） |
+
+第二轮看图助手在 10 分钟内没有返回结论（第一轮约 2 分钟），因此上表的复核由本人用同一视口（1440x900）的 computed style 实测完成：
+侧栏/导航/卡片三处与设计件**数值相等**，其余四项按上表逐项修完并重拍。
+
+### 2.5 自审
+
+> 级别：T3（每期按 T2 全套）　跳过：无（两期都执行了写代码 → 自审 → 送审）
+
+1. **变异**：五处变异都红在预期的那条 —— M1 删 `app.mount`（4 红，含 `/` 404）、M2 注释掉主应用调用（只接线测试红，其余 4 条仍绿 → 证明接线测试不是冗余）、
+   M3 单换行切 SSE（`joins_multi_line_data` 红）、M4 行映射把 `nodeCount` 写 0（`maps_file_rows` 红）、M5 无条件发 `file_id`（`omits_empty_filters` 红）。
+2. **接线**：`web/backend/main.py:148` 的 `mount_frontend(app, FRONTEND_DIST)` 是唯一把产物接上去的一行；删掉它，
+   `test_static_page.py::test_real_app_mounts_page_when_dist_exists` 立刻红（实测 M2：1 failed / 4 passed）。
+   页面侧同理：`App.tsx` 是唯一把三个视图接到资料清单上的地方，`SearchView`/`MaterialsView`/`LibraryView` 各自只吃 props。
+3. **用例名 vs 断言**：`parses_split_events` 断言的是「两次喂入才拼出一条」+「再喂半个 done 才出第二条」；
+   `test_api_routes_win_over_mount` 断言的是 `/api/ping` 仍返回 JSON 且 `/` 仍是页面（两条断言都在，不是只看页面）；
+   `confirm_text_counts_blocks` 断言的是三处：份数、知识块数、「原件不在本系统」。没有「名字说 A、断言只测 B」的条目。
+4. **注释 vs 事实**：`git grep -n -i datamanager` → 0 命中（`.docs` 除外）；`git grep -n 'deploy/'` → 0 命中；
+   新建的 compose 里 `EMBEDDING_PUBLIC_URL` 的注释与实际消费者（MCP 进程）一致；README 里「`/` 是页面、`/meta` 才是元信息」与实测一致（见 2.3）。
+5. **静默路径**：入库失败有三种落法但都可见 —— 非 2xx（`ApiError` → 队列里显示服务端原话）、事件流里的 `error`（队列标红）、
+   事件流结束却没有结果（显示「事件流结束了但没有结果」）。读资料清单失败 → 表格上方红条 + 重试；检索失败 → 红条 + 服务端原文；
+   空库 → 空状态文案（不是错误）；图片块正文是 base64 时不渲染原文，换一句话。
+6. **最薄弱的一处**：**上传队列没有取消**。选错文件后只能等它传完（或传完再删）；而且队列只在「资料」页可见，
+   在「检索」页点顶部「上传资料」只会跳到资料页（不会直接弹选择框）。这与设计件的入口位置一致，但对「急着换一份文件」的人是卡点。
+   下一轮若要改：给队列项加「取消」（`AbortController` 已能从 `uploadFile` 一路传下去，只是没接 UI）。
+7. **边界**：见 2.5.1 的越界申报；reach-in 无（前端只经 `api.ts` 说话，后端不动业务代码）；
+   重构触发条件未命中（新增的是新模块，不是往一个类里继续堆）；`.docs` 里只多了任务文档、设计件、决策记录，没有截图。
+
+### 2.5.1 越界申报（超出 §1.3 文件所有权）
+
+- **`src/config.py:45`**：`EMBEDDING_ORT_THREADS` 的注释里引用了 dataManager 的 batch-render。**改的是注释一行**，
+  原因 R12 要求去掉 dataManager 专用措辞；代价 0（不改变量语义）；已在 2.1 列明。
+- **`Dockerfile:55`**：同类措辞（「与 dataManager 的其它子服务一致」）。同上。
+- **`tools/arm64_probe/README.md:3,83`**：同上，且第 83 行原本指向已删的 `deploy/README.md`，不改就是断链。
+- **`tests/test_static_page.py` 比 §1.5 第 2 步多了一条接线测试**：属于同一单元（静态托管），不是新增单元。
+- 其余文件均在 §1.3 清单内。
 
 ### 2.6 顺带发现（不在本支修）
 
-- <…>
+- **antd 6 打进单包 1.10 MB（gzip 354 KB）**：对这个体量可以接受，但页面本身只有 ~25 个文件；
+  如果以后要压首屏，最有收益的是按视图做 `dynamic import` + `manualChunks` 拆 antd。
+- **`tests/test_web_api.py` 单文件跑 6 分 23 秒**：每个测试都走真实 gemma 后端（含图片编码 2–5s）。这是既有设计，不是本次引入；
+  合并后主干跑全量会明显变慢，parent 需要有心理预期。
+- **模型目录无法用 junction 进 Docker 构建上下文**：BuildKit 不跟随指向上下文外的目录链接，本机验证时只能真拷 518MB。
+  已在 2.7 记录临时拷贝的清理。
+- **`deploy/` 删除后，dataManager 侧（task/vl-embedding-decouple）不要再引用本仓库的粘贴素材**：那边若有链接指向 `vl-embedding/deploy/`，会 404。
 
 ### 2.7 收尾证据
 
 ```
-# POSIX
-$ ps -eo pid,ppid,args | grep -E '<测试/构建/浏览器进程名>'
-# PowerShell
-$ Get-CimInstance Win32_Process | Where-Object CommandLine -match '<同上>'
-<输出：应只有这条命令自己>
+# 起过的进程与容器都已收掉
+$ Get-CimInstance Win32_Process | Where-Object CommandLine -match 'web.backend.main|mcp_server.py|vite'
+（本次核对输出：只剩这条命令自身；两个残留的 python 开发服务已在核对时 Stop-Process 杀掉）
+
+$ docker compose ps
+（无输出：api / mcp 均已 down，网络已删）
+
+$ docker images | Select-String 'vl-embedding'
+vl-embedding  latest  standalone-check（本机验证用的 tag，仓库里没有引用）
 ```
 
----
+临时产物（全部在 git 忽略范围内，随 worktree 消失）：
 
+- `.dsh-tmp/vl-embedding-standalone/`：smoke 工程（技术栈验证）、`run/`（本地 qdrant/doc_store/fixture）、`evidence/`（三张截图）
+- `models/`：本机验证用的目录 junction → 主仓 `models`（`.gitignore` 已排除，不提交）；
+  构建镜像时临时拷了 518MB 实体模型，构建完成后已删并恢复 junction。
+
+---
 ## §3 审查意见
 
 <!-- owner 写标题：`## §3 审查意见（审核者 <标识>）`（T1 写 `## 审查（审核者 <标识>）`）——

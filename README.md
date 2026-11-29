@@ -1,7 +1,7 @@
 # vlEmbedding
 
 多模态文档向量化与检索：把 PDF / DOCX / XLSX / Markdown / 图片转成 **Markdown AST**，按语义节点分块并生成
-嵌入向量，存入 **Qdrant（向量）+ SQLite（原文）** 双存储，提供 REST / MCP / CLI 三种调用方式。
+嵌入向量，存入 **Qdrant（向量）+ SQLite（原文）** 双存储，自带**网页界面**，并提供 REST / MCP / CLI 三种调用方式。
 
 ## 架构
 
@@ -13,10 +13,13 @@
                               Qdrant：向量 + 元数据              doc_store：压缩后的原文
                               （不含图片 base64）                （按 char 偏移切片取用）
 
-MCP (:8101) ──HTTP──┐
-CLI         ──HTTP──┼──▶ REST (:8001) ──▶ Qdrant + doc_store + Embedder
-                    │     存储的唯一所有者
+浏览器页面 (/)  ──HTTP──┐
+MCP (:8103)    ──HTTP──┼──▶ REST (:8001) ──▶ Qdrant + doc_store + Embedder
+CLI            ──HTTP──┘     存储的唯一所有者
 ```
+
+页面就是 REST 进程自己吐出来的静态产物（同源，因此没有 CORS 这一层配置）；MCP 与 CLI 都是它的
+HTTP 客户端。`tools/` 下的评测脚本例外，它们直接调库、独立进程。
 
 **只有 REST 服务进程打开存储**。MCP 与 CLI 都是它的 HTTP 客户端，自己不加载模型、
 不碰 Qdrant —— 这样本地模式下「同一存储目录只允许一个 Qdrant client」的独占锁问题
@@ -136,6 +139,33 @@ python cli.py clear -c default -y                   # 删集合：向量 + 该�
 此时 `--node-type` / `--min-importance` 不生效。MCP 的 `query` 工具同样支持
 `enhanced=True` + `min_score`。
 
+## 页面（自带界面）
+
+浏览器打开 `http://<主机>:8001/` 就是界面 —— 它由 REST 进程同源托管（`web/frontend/dist`），
+所以页面与接口永远是同一个版本、同一台机器，不存在"前端连不上后端"这层配置。
+
+左侧导航三屏：
+
+| 屏 | 能做什么 |
+| --- | --- |
+| **检索** | 输入要查的内容（可加块类型 / 资料过滤、检索增强开关），看命中块的分数、来源文件、面包屑、正文与图片缩略 |
+| **资料** | 资料清单（文件名 / 类型 / 知识块数 / 原文长度 / 入库时间）、上传（SSE 逐条进度）、删除（二次确认写明会消失多少知识块）、详情（解析后的 Markdown 原文） |
+| **库信息** | 集合、向量维度、知识块数、原文数、存储位置 |
+
+界面上没有「集合」这个概念：页面固定只操作 `default`（CLI 与 MCP 仍可指定别的集合）。
+入库与删除都是**不可撤销**的（原件不入库），因此删除入口在行内、确认框写明影响面。
+
+前端是 Vite + React + ant design，开发时：
+
+```bash
+cd web/frontend
+npm install
+npm run dev        # 5173，`/api` 反向代理到本机 8001
+npm run build      # 产出 dist/，REST 进程启动时自动挂到 "/"
+```
+
+`dist/` 与 `node_modules/` 都不进 git（见 `.gitignore`）：镜像里由 Dockerfile 的阶段 0 重新构建。
+
 ## MCP Server
 
 ```bash
@@ -156,14 +186,17 @@ MCP 端点：`http://127.0.0.1:8101/mcp`（streamable-http，无状态）。
 
 三个**刻意不暴露**的能力（实现都还在，只是没注册）：
 
-* `delete_file` 的注册已注释掉 —— 本服务是挂在 dataManager 的 `mcp-server` 后面的
-  （那个面是**只读**的：它的 README 写明"不写数据（只有读工具）"），破坏性工具不该从
-  挂载通道混进去。删除请走 `DELETE /api/admin/files/{file_id}` 或 web 界面。
-  要恢复就把 `src/mcp_server.py` 里那段 `@mcp.tool(...)` 取消注释。
-* `add_file` 的注册已注释掉 —— agent 写入的可靠性还没验证过，入库请走 REST 上传接口或前端。
-  要恢复就把 `src/mcp_server.py` 里那段 `@mcp.tool()` 取消注释。
+* `delete_file` 的注册已注释掉 —— "删哪一份"是人该拍的板，不该由模型在一次对话里决定；
+  删除请走页面，或 `DELETE /api/admin/files/{file_id}`。要恢复就把 `src/mcp_server.py`
+  里那段 `@mcp.tool(...)` 取消注释。
+* `add_file` 的注册已注释掉 —— agent 写入的可靠性还没验证过（重复入库、并发写、错类型都会留下垃圾），
+  入库请走页面或 `POST /api/admin/files`。要恢复就把 `src/mcp_server.py` 里那段
+  `@mcp.tool()` 取消注释。
 * `clear_collection` 直接删掉了 —— 它一次抹掉整个库，交给 agent 太危险。
-  （另一个选择：Open WebUI 的 **Function Name Filter List** 可以把某个工具从模型可见列表里过滤掉。）
+
+本服务**自带** MCP 端点，不需要任何父级聚合器：容器里发布 `:8103`，客户端直接连
+`http://<主机>:8103/mcp`。要把它挂进别的 MCP 聚合器（例如 fastmcp 的 `create_proxy`），
+指向同一个 URL 即可 —— 工具语义只有这一份，不复制。
 
 **图片不走 MCP**。原 `get_node_image` 工具与两个 `image://` 资源已移除，原因是 MCP 的图片内容块
 在各客户端上行为互不一致，且存在把 base64 当文本灌进模型上下文的失败模式：
@@ -187,7 +220,8 @@ python -m web.backend.main                      # 默认监听 0.0.0.0:8001
 uv run uvicorn web.backend.main:app --host 0.0.0.0 --port 8001
 ```
 
-交互文档在 `/docs`，健康检查 `GET /health`（返回后端名与向量维度）。
+交互文档在 `/docs`，健康检查 `GET /health`（返回后端名与向量维度），
+机器可读的元信息在 `GET /meta`（`/meta` 是**原来的** `/`：`/` 现在给页面用）。
 API 前缀默认 `/api`（`EMBEDDING_API_PREFIX` 可改）。
 存储布局：向量库 `./data/qdrant`，原文库 `./data/doc_store.db`
 （`EMBEDDING_QDRANT_PATH` / `EMBEDDING_DOC_STORE_PATH` 可覆盖）。
@@ -233,152 +267,80 @@ $env:EMBEDDING_QDRANT_URL = 'http://localhost:6333'
 
 ## Docker
 
-**单镜像、双进程** —— 一个 `Dockerfile` 一个镜像，两种跑法只差 `command`：
+**单镜像、双进程** —— 一个 `Dockerfile` 一个镜像，两种跑法只差 `command`；仓库根的
+`docker-compose.yml` 把它们编排成一条命令：
 
 ```bash
-docker build -t vl-embedding .        # 1.15GB（含 542MB 模型）
+docker compose up -d --build      # 起 api(8001) + mcp(8103)
+docker compose ps                 # 两个都应是 healthy
 ```
 
-| 跑法 | command | 端口（容器内） | 说明 |
+| 服务 | command | 端口（宿主） | 说明 |
 | --- | --- | --- | --- |
-| `api` | `python -m web.backend.main`（镜像默认 CMD） | 8001 | 存储的唯一所有者；数据在 `/data` 卷 |
-| `mcp` | `python mcp_server.py` | 8103 | 纯 HTTP 代理，不加载模型、不打开 Qdrant |
+| `api` | `python -m web.backend.main`（镜像默认 CMD） | 8001 | 存储的唯一所有者 + 页面；数据在 `vl_embedding_data` 卷 |
+| `mcp` | `python mcp_server.py` | 8103 | 纯 HTTP 代理，不加载模型、不打开 Qdrant、不挂数据卷 |
+
+构建产物里包含三样：**前端 `dist/`**（node 阶段构建）、Python venv（uv `--frozen`）、**模型**
+（`models/gemmaEmbedding/` → `/model`）。所以：
 
 ```bash
-docker network create vl-net
-docker run -d --name vl-api --network vl-net -v vl-data:/data vl-embedding
-docker run -d --name vl-mcp --network vl-net \
-  -e EMBEDDING_API_URL=http://vl-api:8001 \
-  -e EMBEDDING_PUBLIC_URL=http://<对外地址>/api/v1/vl-images \
-  vl-embedding python mcp_server.py
+python tools/fetch_model.py --out models/gemmaEmbedding   # 518MB，仅首次/换机器
+docker compose up -d --build
 ```
-
-**为什么不是两个镜像**：模型现在跟着源码树走（见下），而两个镜像的 venv 层本来就是同一批层，
-分开只剩"多构建一次、多一个 tag"。**真正防止 MCP 碰存储的是它不挂数据卷**（上面第二条命令
-没有 `-v vl-data:/data`），而不是镜像里有没有模型文件。
 
 要点：
 
-* **模型从源码树 COPY**（`models/gemmaEmbedding/` → `/model`，构建期不联网），并在构建期就用
-  `tools/fetch_model.py --check-only` 校验齐全性 —— 缺文件是**构建失败**，不是等容器起来才发现。
-  `models/` **不进 git**（0.5GB 会让每次 clone 都拖着它），按部署资产放磁盘上，预置/刷新见「安装」。
+* **模型从源码树 COPY**，并在构建期用 `tools/fetch_model.py --check-only` 校验齐全性 ——
+  缺文件是**构建失败**，不是等容器起来才发现。`models/` 不进 git，按部署资产放磁盘上。
   代价：每次构建要向守护进程传 518MB 构建上下文。
 * **不装 torch**：`Gemma4ImageProcessorPil` 替掉了强制要求 torch 的 `AutoImageProcessor`，
   最终嵌入余弦相似度 0.99999993（文本路径逐比特一致）。镜像因此小一个数量级。
-* **端口都不对外发布**，与 dataManager「子服务不暴露」的原则一致。本项目就住在 dataManager 的
-  `vl-embedding/` 下，编排见该仓库的 `docker-compose.yml` 与本文下一节。
+* **端口对外发布**（8001 / 8103）：这是"独立项目"的一部分 —— 页面给人看、REST 给程序调、MCP 给 AI 客户端连。
+  不想暴露给局域网时，把 compose 里的 `ports` 改成 `127.0.0.1:8001:8001` 这种绑定形式即可。
+* **MCP 的图片 URL 要用外网地址**：`query` 返回的图片是绝对 URL，由 `EMBEDDING_PUBLIC_URL` 拼出
+  （compose 里默认 `http://127.0.0.1:8001`）。MCP 客户端在别的机器上时，把它设成那台机器能访问的地址：
+  `VL_EMBEDDING_PUBLIC_URL=http://192.168.1.10:8001 docker compose up -d`。
+  页面本身不受影响 —— 页面里的图片是浏览器按自己的 origin 拼的。
 * **部署目标是低于 ARMv8.2-A 的老 arm64**：已用 QEMU 的 `QEMU_CPU=cortex-a53/a72`
   模拟出没有 dotprod/FP16 的 CPU（并用 `AT_HWCAP` 做控制组证明该变量确实生效），
   在 arm64 容器里跑通**完整 Embedder**（文本向量与图片向量都是 512 维、已归一化、
   无 Illegal instruction）。真机首部署建议再跑一次
-  `tools/arm64_probe/acceptance.py`（见 `tools/arm64_probe/README.md`）。
+  `tools/arm64_probe/acceptance.py`（见 `tools/arm64_probe/README.md`），或直接用镜像做一行自检：
 
-## 在 dataManager 里（本项目的部署形态）
+  ```bash
+  docker run --rm --entrypoint python vl-embedding:latest -c "
+  import onnxruntime, numpy as np
+  print('ort', onnxruntime.__version__)
+  s = onnxruntime.InferenceSession('/model/onnx/model_quantized.onnx', providers=['CPUExecutionProvider'])
+  out = s.run(None, {'input_ids': np.ones((1, 8), dtype=np.int64),
+                     'attention_mask': np.ones((1, 8), dtype=np.int64),
+                     'image_features': np.zeros((0, 512), dtype=np.float32),
+                     'video_features': np.zeros((0, 512), dtype=np.float32),
+                     'audio_features': np.zeros((0, 512), dtype=np.float32)})
+  print('sentence_embedding', out[1].shape, 'finite', np.isfinite(out[1]).all())
+  "
+  ```
 
-本服务是 dataManager 的一个子服务（`vl-embedding/`）：**单镜像、两个容器**，都在容器网络内、
-**不发布端口**。编排写在 dataManager 的 `docker-compose.yml`。
+  打印出 `finite True` 就说明这台机器的 CPU 能跑；若以 `Illegal instruction` 退出，
+  按 `tools/arm64_probe/README.md` 里的备选方案处理。
 
-| 服务 | command | 端口 | 说明 |
-| --- | --- | --- | --- |
-| `vl-embedding-api` | 镜像默认（`python -m web.backend.main`） | 8001 | **唯一**挂 `vl_embedding_data` 卷的进程（独占锁靠这个隔离） |
-| `vl-embedding-mcp` | `python mcp_server.py` | 8103 | 纯 HTTP 代理，不挂卷、不加载模型 |
-
-### 构建前置：模型必须已在磁盘上
-
-`models/gemmaEmbedding/` 不进 git（0.5GB），而镜像直接 COPY 它（构建期不联网）：
-
-```bash
-cd vl-embedding
-python tools/fetch_model.py --out models/gemmaEmbedding    # 518MB，仅首次/换机器
-cd .. && docker compose up -d --build vl-embedding-api vl-embedding-mcp
-```
-
-构建期会 `--check-only` 校验那 8 个必需文件 —— 缺文件是**构建失败**，不是等容器起来才发现。
-
-### MCP：被 dataManager 的 `mcp-server` **挂载**（不新增 OWUI 连接）
-
-`mcp-server/main.py` 里一行：
-
-```python
-server.mount(create_proxy(settings.VL_EMBEDDING_MCP_URL), namespace="kb")
-```
-
-于是 OWUI 原有的那条工具服务器连接里就多出 `kb_query` / `kb_get_collection_info`（只读），
-**OWUI 与 nginx 都不用改**。三个要点：
-
-* **一条连接 = 一个权限单位**：OWUI 的 `access_grants` 挂在连接条目上，合并之后"能用数据表的
-  设备 = 能用知识库"。要恢复分开授权，删掉那行 `mount` 即可（回到两条独立连接）。
-* **我们的 MCP 面是纯只读的**（2 个工具）：`delete_file` 的注册被注释掉（实现与单测都保留，
-  取消注释即恢复），因为那个 MCP 面明确"只有读工具"。删除走 `DELETE /api/admin/files/{file_id}`
-  或本项目的 web 界面。
-* 后端不可达时 `mcp-server` **照常启动**、`kb_*` 只是暂时不出现，后端上线后自动回来
-  （不需要重启它）。机制与实测（12 条断言）见 `tools/mcp_shell_probe/`。
-
-### 人在哪里入库与检索：平台「知识库」页 + 网关六条路由
-
-AI 侧的读通道是上面那条 MCP 挂载；**人侧的写与验**走平台 SPA 的 `/knowledge` 页
-（`frontend/domains/knowledge/`），它经 fastapi-core 的 `/api/v1/knowledge/*` 转接本服务的 REST：
-
-| 平台端点（fastapi-core） | 本服务的端点 | 说明 |
-| --- | --- | --- |
-| `GET /knowledge/files` | `GET /api/admin/files` | 资料清单（含每份的节点数） |
-| `POST /knowledge/files` | `POST /api/admin/files` | 入库：**SSE 逐字节透传**（`processing` → `done`/`error`） |
-| `GET /knowledge/files/{id}` | `GET /api/admin/files/{file_id}` | 详情（含 Markdown 全文） |
-| `DELETE /knowledge/files/{id}` | `DELETE /api/admin/files/{file_id}` | 删一份资料（向量与原文一起删） |
-| `POST /knowledge/query` | `POST /api/user/query` | 检索：文本 / 以图搜图（`image_base64`）/ 只按条件浏览（无词无图 + `file_id` / `block_type`） |
-| `GET /knowledge/collection` | `GET /api/user/collections/default` | 库信息；本服务的 404（集合不存在）在页面上就是「空库」 |
-
-三条与本服务有关的约定：
-
-* **集合名由网关填死 `default`**：平台界面里没有「集合」这个概念，故 `default` 是人在平台上操作的唯一集合
-  （CLI 与 MCP 仍可指定别的集合）。
-* **网关不照抄本服务的准入规则**（`supported_file_types` / `max_upload_size`）：它把 4xx 原样透出，页面上
-  显示的就是本服务那句 `detail`。故改这两个配置**只需改这里**；平台侧只有一处镜像的预检
-  （`frontend/contracts/knowledge.ts`）需要跟着改，而那是 UX 而不是判据。
-* **网关给入库单独放了 1800s 超时**（读接口 30s），故比这更久的入库会由网关报错 ——
-  那时本服务其实还在正常跑，之后用 `GET /api/admin/files` 就能看到它。
-* **两处检索口径由平台侧决定**（都在网关里写清、不在界面上露旋钮）：**① `enhanced`** 按"有没有词/图"派生
-  —— 有则走两阶段（`ContextRetriever`：召回 + 按块类型权重重排 + 相邻块上下文），无则走单阶段过滤扫描
-  （本服务对"没有文本也没有图片"的两阶段检索直接 400，故"只按条件浏览"必须走单阶段）；**② `min_score`
-  默认 0**（不丢结果），界面上的"只看高相关"才给 0.5。故平台的搜索结果里**弱相关的也会列出来**，
-  由人看着相关度判断 —— 阈值不再由网关偷偷替用户决定。
-
-### 图片出口：经 fastapi-core **两跳转发**
-
-图片不能走 MCP 的内容块（各客户端行为不一致，见「已知限制」），只能走纯文本 HTTP URL，
-所以它需要一条**浏览器够得着**的路径。做法是在 fastapi-core 加一个**结构化转发**路由：
-
-```
-浏览器（AI 对话里的图片链接）
-   └─▶ http://<SERVER_IP>/api/v1/vl-images/api/user/nodes/{id}/images/{i}
-          └─ nginx 的 /api/v1/（本来就指向 core、路径原样透传）⇒ **nginx 零改动**
-             └─ fastapi-core 转发 ⇒ vl-embedding-api:8001/api/user/nodes/{id}/images/{i}
-```
-
-* 网关侧代码：`fastapi-core/app/api/v1/vl_embedding.py` +
-  `fastapi-core/app/services/vl_embedding/client.py`。
-* **刻意不做路径透传**：上游路径由模板常量拼出，`node_id` / `image_index` 先经 FastAPI 类型校验，
-  故 `…/vl-images/api/admin/collections/{name}` 这类破坏性端点在**结构上**到不了
-  （`fastapi-core/tests/test_vl_embedding_app.py` 用结构性断言钉住这一点）。
-* 我们这边的配置：`EMBEDDING_PUBLIC_URL=http://${SERVER_IP}/api/v1/vl-images`，**必须设在
-  `vl-embedding-mcp` 容器上** —— 只有 MCP 进程会拼绝对 URL，api 只返回相对路径。
-
-### 验收
+## 验收（起容器之后）
 
 ```bash
 # 1) 两个容器都健康
-docker inspect --format '{{.State.Health.Status}}' data-manager-vl-embedding-api
-docker inspect --format '{{.State.Health.Status}}' data-manager-vl-embedding-mcp
+docker compose ps
 
-# 2) 套壳生效：从 mcp-server 看工具清单，应出现 kb_query / kb_get_collection_info
-#    （或直接在 OWUI 的「工具 → 扩展功能」里看）
+# 2) 页面：浏览器打开 http://<主机>:8001/ —— 应看到左侧导航（检索 / 资料 / 库信息）
+curl -s -o /dev/null -w '%{http_code}\n' http://<主机>:8001/        # 200
 
-# 3) 取图：浏览器点开 AI 对话里给出的图片链接，或
-curl -sI "http://<SERVER_IP>/api/v1/vl-images/api/user/nodes/<node_id>/images/0?collection=default"
+# 3) 接口与元信息
+curl -s http://<主机>:8001/health | head -c 200
+curl -s http://<主机>:8001/meta
 
-# 4) 破坏性端点必须不可达（404 —— 这是"不做透传"的现场证据）
-curl -s -o /dev/null -w '%{http_code}\n' -X DELETE \
-  "http://<SERVER_IP>/api/v1/vl-images/api/admin/collections/default"
+# 4) MCP：应只有 query / get_collection_info 两个只读工具
+curl -s -X POST http://<主机>:8103/mcp \
+  -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli","version":"1"}}}'
 ```
 
 ## 评测与测试
@@ -390,6 +352,9 @@ uv run python -m pytest tests -q                 # 210+ 项测试（快速，不
 # MCP 端到端：需要 REST 与 MCP 两个进程（--spawn-rest 可自动拉起 REST）
 python test_mcp_server.py --spawn-rest          # 35 项断言，含图片 URL 真实可取的验证
 
+# 前端（Vite + antd）单元测试与构建
+cd web/frontend && npm test && npm run build
+
 python tools/make_eval_corpus.py --out eval_corpus    # 生成含图表的合成语料
 python tools/ab_eval.py --docs eval_corpus/docs \
                         --queries eval_corpus/queries.jsonl   # 检索评测（标注查询）
@@ -400,7 +365,8 @@ python tools/ab_eval.py --docs eval_corpus/docs \
 ```
 cli.py                     命令行入口（REST 客户端）
 mcp_server.py              MCP server 入口（REST 代理）
-Dockerfile                 单镜像双进程（api / mcp 只差 command）
+Dockerfile                 三阶段：前端构建 → Python 依赖 → 运行时（单镜像双进程）
+docker-compose.yml         独立部署编排（api / mcp，端口 8001 / 8103，一个数据卷）
 src/app_context.py         共享上下文：存储的唯一持有者（REST 用）
 src/api_client.py          REST 客户端（MCP 与 CLI 共用）
 src/config.py              模型目录、维度、图片预算、ORT 线程数
@@ -415,7 +381,7 @@ src/embedder.py            嵌入管理器（批量 + 上下文增强 + 查询�
 src/embedding_gemma2.py    EmbeddingGemma 2 的 ONNX int8 封装
 src/reranker.py            可插拔重排序接口（默认 NoOp，不引入重量级依赖）
 web/backend/               REST API（FastAPI：routers / schemas / config / deps）
-web/frontend/              （未移植）原项目的 React 管理界面
+web/frontend/              页面（Vite + React + ant design），构建产物由 REST 同源托管到 "/"
 tools/fetch_model.py       按白名单下载 ONNX int8 编码器
 tools/arm64_probe/         老 ARM 兼容性预检（QEMU_CPU 模拟 + 真机验收）
 tools/                     评测与基准脚本（直接调库，独立进程，不与 REST 共存）
@@ -429,9 +395,9 @@ tests/                     测试
   图像描述、客户端插件把图作为用户消息重新注入、或换认 `audience` 注解的客户端）。
 * **容器里 `query(image_path=...)` 读的是 MCP 服务端的路径**：客户端机器上的文件
   它读不到。容器部署请用 `image_base64`，或把图片放进挂载给 MCP 容器的共享目录。
-* **图片 URL 在 dataManager 部署下是对外可达的**：`http://<SERVER_IP>/api/v1/vl-images/...`，
-  经 fastapi-core 两跳转发（见「在 dataManager 里」一节）。**单独跑本项目时**它仍指向
-  `EMBEDDING_PUBLIC_URL`（默认是内网地址 `http://vl-embedding-api:8001`），浏览器打不开。
+* **MCP 返回的图片 URL 取决于 `EMBEDDING_PUBLIC_URL`**：它是给"人在别处点开"用的地址，
+  默认 `http://127.0.0.1:8001`，只在 MCP 客户端与服务同机时可用；跨机器请设成真实可达地址。
+  页面里的图片不受影响（浏览器按页面 origin 拼）。
 * **图片编码是主要瓶颈**：每张图约 2–5 秒（图像一律 patch 到 `max_soft_tokens × 9` 个 token）。
   可用 `EMBEDDING_MAX_SOFT_TOKENS=70` 换速度（约快 2.4 倍），质量影响需自行评测。
 * **数据 schema 已变更**（AST 节点 + 双存储），旧集合无法复用，**必须重新入库**。
