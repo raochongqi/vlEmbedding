@@ -615,15 +615,15 @@ P3（不作打回理由）：
 
 <!-- parent 写。 -->
 
-- 闸口记录：<G1 通过 … G3 第 n 轮可合并>
+- 闸口记录：G1 用户批准（2026-11-29T17:12「行，按你的推荐」）→ G2 编码 → G3 两轮审核，第 2 轮判**可合并**
 - 裁定：用户原话「行」（2026-11-29T18:31，经 parent 转达）——两条设计偏离**按现状保留**：
   ① 资料表列名保留「原文长度」（`content_length` 是解析后 Markdown 字符数，不是文件体积）；
   ② 筛选下拉保留 antd 自带 chevron（不覆写组件图标）。
   越界申报（见 §2.5.1，均为一行注释级）：`src/config.py` / `Dockerfile` / `tools/arm64_probe/README.md`。
-- 合并：`<commit>`，`Review: <审核者标识，从 §3 标题抄：优先会话 id，否则 名字@时间>`
-- 合并后门禁：<绿 / 红 + 处置>
-- 清理：<worktree / 分支 已删，附 list 输出>
-- 遗留：<进队列的编号 + 去向>
+- 合并：`9ca6665`（`--no-ff` 到 `main`），`Review: reviewer-1@2026-11-29T17:47+08:00`
+- 合并后门禁（主干实测）：`uv run python -m pytest` **219 passed**；`web/frontend` 干净 `npm ci` 后 `vitest` **22 passed**、`npm run build` exit 0（dist 1,100.81 kB）。
+- 清理：worktree `F:\programing\vlEmbedding_wt\vl-embedding-standalone` 与分支 `task/vl-embedding-standalone` 已删；`git worktree list` 仅剩 `F:/programing/vlEmbedding  9ca6665 [main]`。
+- 遗留：上传队列无「取消」（选错文件只能等传完再删；`uploadFile` 已支持 signal，下轮接 `AbortController`）。
 
 ### 交接块（parent 换人/上下文耗尽时接这五行）
 
