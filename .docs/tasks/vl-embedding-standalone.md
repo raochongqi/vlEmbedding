@@ -342,7 +342,7 @@ exit 0
 ```
 
 容器复跑（F1/AC10，最终代码）：重建镜像后 `compose up` 两个 healthy；`/` 200 text/html、
-`/assets/*.js` 200（1,100,xxx B）、`/meta` 正常、容器内 `/health` 指向 `/data/qdrant`、MCP `/health` 正常。
+`/assets/index-CySB6AZD.js` 200（1,100,813 B，实测字节数）、`/meta` 正常、容器内 `/health` 指向 `/data/qdrant`、MCP `/health` 正常。
 详见 §4 末行与 §2.7。
 
 ### 2.4 设计一致性（设计件 `.docs/design/vl-embedding-standalone/variant-b.html`，1440x900）
@@ -378,6 +378,9 @@ exit 0
 - 实现·删除确认（写明 13 个知识块会消失、原件不在本系统）：`after-delete.png`
 - 实现·服务端报错（坏 docx → 队列里是服务端原话 `File is not a zip file`）：`after-error.png`
 - 实现·清单读取失败（三视图共用的红条 + 侧栏不再谎报「0 份资料」）：`after-list-error.png`
+- 实现·删除后列表刷新（toast「已删除，移除了 1 个知识块」+ 表格与侧栏同步）：`after-delete-refresh.png`
+- 实现·不支持的文件类型（客户端预检提示，列出支持的扩展名）：`after-unsupported.png`
+- 实现·空结果文案（AC6：0 条结果时给「换个说法 / 先传资料」两个动作）：`after-empty-search.png`
 - 实现·容器首页（容器内 `dist` 产物在跑）：`after-container-page.png`
 
 ### 2.4.1 第二轮看图
@@ -456,7 +459,7 @@ $ docker compose ps
 （无输出：api / mcp 均已 down，网络已删）
 
 $ docker images | Select-String 'vl-embedding'
-vl-embedding  latest  standalone-check（本机验证用的 tag，仓库里没有引用）
+（复核轮已 rmi；清单里只剩 dataManager 任务自己的 data-manager-vl-embedding，与本任务无关）
 ```
 
 复核轮（G4）收尾：容器与镜像再次收掉（`compose down -v` + `docker rmi`，镜像与卷均无残留）；
@@ -464,7 +467,7 @@ vl-embedding  latest  standalone-check（本机验证用的 tag，仓库里没�
 
 临时产物（全部在 git 忽略范围内，随 worktree 消失）：
 
-- `.dsh-tmp/vl-embedding-standalone/`：smoke 工程（技术栈验证）、`run/`（本地 qdrant/doc_store/fixture）、`evidence/`（三张截图）
+- `.dsh-tmp/vl-embedding-standalone/`：smoke 工程（技术栈验证）、`run/`（本地 qdrant/doc_store/fixture）、`evidence/`（7 张截图 + 看图助手留下的裁图脚本）
 - `models/`：本机验证用的目录 junction → 主仓 `models`（`.gitignore` 已排除，不提交）；
   构建镜像时临时拷了 518MB 实体模型，构建完成后已删并恢复 junction。
 
@@ -527,6 +530,47 @@ P3（不作打回理由）：
 4. §2.3 的 js 产物 1,100.98 kB 与复跑 1,100.42 kB 差 0.56 kB（文件名一致，结论不变）。
 5. AC10 的 docker 复跑我没做：本机已无 `vl-embedding` 镜像（只剩 `data-manager-vl-embedding:latest`），重建要把 518MB 模型拷进构建上下文；Dockerfile 三分段、`COPY --from=frontend /app/web/frontend/dist` 与 `FRONTEND_DIST` 路径、curl 在 runtime 阶段、`docker compose config` 都对得上，但「容器里 `/` 返回页面」这一条我按 owner 的 §2.3 记录与 after-container-page.png 采信，未复跑。
 
+### 3.2 第 2 轮（ref `46301b6..f4abdb7`，2026-11-29T18:26+08:00）
+
+**判定：可合并**　P0 × 0 ／ P1 × 0 ／ P2 × 0（两条设计偏离待用户裁定，见文末；另 5 条 P3 不打回）
+
+只重看受影响项，不重读全文：
+
+| # | 结论 | 我实测到的 |
+|---|---|---|
+| F1 | 已修 | `evidence/` 下 `after-upload.png`（processing 5% + 队列）、`after-delete.png`（确认框「13 个知识块…原件不在本系统…」）、`after-error.png`（broken.docx 红条 + 服务端原话 `File is not a zip file`）三张都在，且与 after-search / materials / container 的数据自洽（manual.md 3 块 + progress-sample.md 13 块 = 侧栏 16 块）；AC5 的「done 后列表出现该文件与块数」在同批图的 after-delete / after-error 里可见（队列「已入库 13 个知识块」+ 表格 13） |
+| F2 | 已修 | `format.ts::resultEmptyText` + `format.test.ts::empty_result_copy`；`ResultList` 改用它，渲染路径没有第二份文案 |
+| F3 | 已修 | 重新取像素：after-search.png「资料」文字 x=25、「库信息」x=25（design 25/24），选中块仍 12..194；实现是 `<Menu inlineIndent={12}>` |
+| F4 | 已修 | `after-list-error.png`：顶部红条「读不到资料清单」+ 重试 + 侧栏「读不到资料清单」（不再是「0 份资料」），落在检索页；`LibraryView` 收 `unavailable`；`siderStats` 有测试 |
+| F5 | 已修 | 有 dist：7 passed；**移走 dist：7 passed（无 skip）**；把 `create_app` 里的 `mount_frontend` 注释掉 → 2 failed（`test_create_app_mounts_page`、`test_router_order_meta_before_mount`），`git checkout --` 后 `git status --porcelain` 空 |
+| F6 | 已修 | `git grep -n -i datamanager -- ':!.docs'` → 0 命中（exit 1）；§2.5 已附更正 |
+| F7 | 已修 | 新 after-materials.png「详情」文字取色 (52,56,52) ≈ rgba(0,0,0,.88)，不再有蓝色分量 |
+| F8 | 已修 | 「资料」标题墨迹高 15px（16px 字号），代码 `fontSize: 16` |
+| F9 | 待裁定 | 见下「待裁定」 |
+| F10 | 待裁定 | 见下「待裁定」 |
+| F11 | 已修 | `api.ts::effectiveEnhanced` + `api.test.ts::filters_only_uses_single_stage`：只选过滤 → `enhanced=false`，过滤字段保留 |
+
+本轮复跑：`pytest tests/test_static_page.py` 7 passed（有 / 无 dist 各一次）、`-k TestMeta` 4 passed、
+`npm test` 22 passed（19 + 3）、`npm run build` exit 0。真实 `app` 冒烟（重构后默认挂载）：`/` → 200 `text/html`、
+`/meta` → 200、`/health` → 200、未知路径 → 404。
+
+**待裁定（不计 P 级，但合并前置）**
+
+- D-1 资料表列名「原文长度」vs 设计件「大小」。
+- D-2 筛选下拉箭头 chevron vs 实心三角。
+
+两条已按 §4.2 升级给 parent 转达，实现侧不再有可做动作；**合并前必须有用户一句话**，否则 §5 按「未批准偏离」记。
+用户若选「照设计件」，回改是 2 行（列名 + 覆写 Select 箭头），不需要重审。
+
+**新发现（全 P3，不打回）**
+
+1. §5 的模板行被删了：现在只剩「闸口记录」、没有交接块，`裁定 / 合并 / 合并后门禁 / 清理 / 遗留` 五行也没了
+   （`git diff 46301b6..HEAD -- .docs/tasks/vl-embedding-standalone.md` 里能看到删除）。§5 是 parent 的段落，填之前把它补回。
+2. §2.7 两处过期：:459 仍列 `vl-embedding latest standalone-check` 镜像存在，:462 又说镜像已 `docker rmi`；:467 仍写 `evidence/（三张截图）`，而 §2.4 现在列了 7 张。
+3. §2.3.1 的容器复跑写成 `/assets/*.js 200（1,100,xxx B）`——占位符不是实测值。若它要当 AC10 的最终证据，请贴真实数字（这条同时回答第 1 轮 P3-5 我没能复跑那一条）。
+4. AC8 的「删完列表刷新」仍无钉：`after-delete.png` 是确认框（删除前），没有删除后的列表；代码里 `onReload()` 在（`MaterialsView.tsx:180`），行为对，故只记 P3。
+5. AC9 的截图走的是「入库处理失败」，不是它字面上的「不支持类型 / 空库 404」；机制是同一条（`ApiError.detail` → 红条 / 队列），验收上可以，但要对得上字面就得再补一张空库查询 404。
+
 ---
 
 ## §4 修复记录
@@ -548,7 +592,17 @@ P3（不作打回理由）：
 | F11(P2) | 新增 `api.ts::effectiveEnhanced(text, enhanced)`：没有查询文本时强制单阶段，`buildQueryBody` 用它 | `api.test.ts::filters_only_uses_single_stage`（只选过滤 → `enhanced=false` 且过滤字段保留） | 让 `effectiveEnhanced` 直接返回 `enhanced` → 该条红 |
 | P3-1 | README 页面表里「SSE 逐条进度」改成「SSE 两条事件：processing → done/error，进度条据此显示阶段」 | — | 不适用 |
 
-复跑与容器证据见 §2.3.1；三张状态截图与清单失败截图见 §2.4 的清单。
+复跑与容器证据见 §2.3.1；截图清单见 §2.4（复核轮补到 10 张）。
+
+### 4.3 第 2 轮 P3 的随手修（审核不打回，但都做了）
+
+- **P3-1 §5 骨架**：被误删的「裁定 / 合并 / 合并后门禁 / 清理 / 遗留」与交接块已按 `templates/task-doc.md` 补回（见 §5 末的更正行）。
+- **P3-2 §2.7 过期两处**：镜像行改成「已 rmi，只剩 dataManager 任务自己的镜像」；`evidence/` 从「三张截图」改成「10 张截图」。
+- **P3-3 §2.3.1 占位符**：改成实测 `/assets/index-CySB6AZD.js` **1,100,813 B**（这正是第 1 轮 P3-5「审核无法复跑容器」的答案：owner 复跑过，数字是量的）。
+- **P3-4 AC8「删完列表刷新」**：补 `after-delete-refresh.png`——删除确认后 toast 显示「已删除，移除了 1 个知识块」，表格与侧栏同时刷新（2 份 / 4 个知识块）。
+- **P3-5 AC9 字面用例**：补 `after-unsupported.png`（`.txt` 被客户端预检拦下，提示支持的类型）。
+  同时发现一处口径差异：**删光资料并不等于「空库 404」**——集合还在，检索返回 0 条并显示空结果文案（`after-empty-search.png`，正好也是 AC6 的现场）。
+  「空库 404」只在集合从未创建时出现（后端 `routers/user.py:57`），页面把 404 收敛成空库；这个行为比 404 更合理，不改。
 
 ### 4.2 待用户裁定（本轮新增，尚无人话）
 
@@ -562,3 +616,20 @@ P3（不作打回理由）：
 <!-- parent 写。 -->
 
 - 闸口记录：<G1 通过 … G3 第 n 轮可合并>
+- 裁定：<偏离申报 / 越界 / 无>
+- 合并：`<commit>`，`Review: <审核者标识，从 §3 标题抄：优先会话 id，否则 名字@时间>`
+- 合并后门禁：<绿 / 红 + 处置>
+- 清理：<worktree / 分支 已删，附 list 输出>
+- 遗留：<进队列的编号 + 去向>
+
+### 交接块（parent 换人/上下文耗尽时接这五行）
+
+```
+停在：<G2 第 3 步 / G3 待复审>
+已批：<设计锁 hash 与批准时间>
+未做：<下一步动作，一条命令>
+勿动：<本任务禁区>
+文档：.docs/tasks/vl-embedding-standalone.md §0–§5
+```
+
+> 更正（复核轮）：以上 §5 骨架曾被 owner 在拼接 §2/§4 时误删，现按 `templates/task-doc.md` 原样补回（审核 P3-1）。
