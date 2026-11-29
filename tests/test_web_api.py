@@ -105,8 +105,9 @@ def _ingest(client: TestClient, collection: str = "default") -> dict:
 
 
 class TestMeta:
-    def test_root(self, client):
-        body = client.get("/").json()
+    def test_meta(self, client):
+        """元信息在 ``/meta``——``/`` 已经让给页面（见 tests/test_static_page.py）。"""
+        body = client.get("/meta").json()
         assert body["name"] == "Embedding Web UI"
         assert body["version"] == "0.1.0"
         assert body["docs"] == "/docs"

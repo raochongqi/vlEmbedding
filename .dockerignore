@@ -25,8 +25,14 @@ __pycache__/
 data/
 uploads/
 
-# 子项目（dataManager 的编排片段只是参考，不进镜像；移植过去后本目录会消失）
-deploy/
+# 前端依赖与本地构建产物：镜像里由 Dockerfile 的阶段 0 重新装、重新构建，
+# 把宿主机的 node_modules 传进构建上下文只会让上下文变大、并带进与 lock 不符的包。
+web/frontend/node_modules/
+web/frontend/dist/
+
+# 过程产物与任务文档（技能流程用的目录，不进镜像）
+.dsh-tmp/
+.docs/
 
 # 测试与评测（镜像里不需要，`uv sync --no-dev` 也不装 dev 依赖）
 tests/

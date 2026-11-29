@@ -42,7 +42,7 @@ def get_ort_threads() -> int | None:
     """ONNX Runtime 的 intra-op 线程数（``EMBEDDING_ORT_THREADS``）。
 
     默认 ``None``：让 ORT 按可见核数自行决定。容器/QEMU 环境下建议设成 2——
-    ORT 的线程池会自旋，模拟执行时自旋被放大（dataManager 的 batch-render
+    ORT 的线程池会自旋，模拟执行时自旋被放大（容器化 Python 服务限核时
     因为 Rust/Rayon 线程池踩过同一个坑，最后靠限核解决）。真机原生执行时
     这个值只是封顶，不影响功能。
 

@@ -1,7 +1,6 @@
 # 老 ARM（低于 ARMv8.2-A）兼容性预检
 
-部署目标是 **arm64 且低于 ARMv8.2-A**（dataManager 的其它服务已因此把 mongodb 钉在
-`mongo:4.4.18-focal`）。这条约束对本项目尤其要紧：我们靠 **onnxruntime 跑 int8 量化模型**，
+部署目标是 **arm64 且低于 ARMv8.2-A**。这条约束对本项目尤其要紧：我们靠 **onnxruntime 跑 int8 量化模型**，
 而 onnxruntime 在 aarch64 上出过这个级别 CPU 的 Illegal instruction。
 
 ## 为什么需要这个目录
@@ -80,7 +79,7 @@ PowerShell 写法相同，把续行符换成反引号即可。
 ## 真机还要再确认一次
 
 QEMU 的 cortex-a53 模型对特性门控是准的（控制组能证明），但它不模拟每一处微架构细节。
-所以第一次在真机部署时，跑 `deploy/README.md` 第 7 节那条一行自检命令。
+所以第一次在真机部署时，跑 README「Docker」一节里那条一行自检命令（`docker run --rm --entrypoint python ...`）。
 
 如果真机出现 `Illegal instruction`，按代价从低到高：
 

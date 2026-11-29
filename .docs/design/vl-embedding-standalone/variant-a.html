@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1440" />
+<title>变体 A：单栏一页到底</title>
+<style>
+  :root{
+    --primary:#1677ff; --primary-hover:#4096ff; --primary-bg:#e6f4ff; --primary-border:#91caff;
+    --text:rgba(0,0,0,.88); --text-2:rgba(0,0,0,.65); --text-3:rgba(0,0,0,.45); --text-4:rgba(0,0,0,.25);
+    --border:#d9d9d9; --border-2:#f0f0f0; --bg-layout:#f5f5f5; --bg-container:#fff;
+    --radius:6px; --radius-lg:8px; --radius-sm:4px; --control-h:32px; --control-h-lg:40px;
+    --error:#ff4d4f;
+    --shadow:0 1px 2px 0 rgba(0,0,0,.03),0 1px 6px -1px rgba(0,0,0,.02),0 2px 4px 0 rgba(0,0,0,.02);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg-layout);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif;
+    font-size:14px;line-height:1.5714;}
+  .btn{height:var(--control-h);padding:4px 15px;border-radius:var(--radius);border:1px solid var(--border);
+    background:var(--bg-container);color:var(--text);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .btn:hover{color:var(--primary);border-color:var(--primary);}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 2px 0 rgba(5,145,255,.1);}
+  .btn-primary:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:#fff;}
+  .btn-lg{height:var(--control-h-lg);padding:6.4px 15px;font-size:16px;border-radius:var(--radius-lg);}
+  .btn-sm{height:24px;padding:0 7px;font-size:14px;}
+  .btn-text{border-color:transparent;background:transparent;}
+  .input{height:var(--control-h);width:100%;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius);
+    font-size:14px;color:var(--text);background:var(--bg-container);outline:none;}
+  .input::placeholder{color:var(--text-4);}
+  .select{height:var(--control-h);padding:4px 30px 4px 11px;border:1px solid var(--border);border-radius:var(--radius);
+    background:var(--bg-container);font-size:14px;color:var(--text);position:relative;display:inline-flex;align-items:center;min-width:120px;}
+  .select::after{content:'';position:absolute;right:11px;top:13px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--text-3);}
+  .card{background:var(--bg-container);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:20px;}
+  .tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:var(--radius-sm);
+    border:1px solid var(--border);background:#fafafa;font-size:12px;color:var(--text-2);}
+  .tag-blue{border-color:var(--primary-border);background:var(--primary-bg);color:#0958d9;}
+  .muted{color:var(--text-3);}
+  .h1{font-size:20px;font-weight:600;margin:0;line-height:1.4;}
+  .h2{font-size:16px;font-weight:600;margin:0;}
+  .divider{height:1px;background:var(--border-2);margin:16px 0;}
+  .avatar{width:34px;height:34px;border-radius:var(--radius);background:var(--primary-bg);color:#0958d9;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none;}
+  .thumb{width:56px;height:42px;border-radius:var(--radius-sm);border:1px solid var(--border-2);
+    background:linear-gradient(135deg,#e6f4ff,#bae0ff);flex:none;}
+  .switch{width:44px;height:22px;border-radius:11px;background:rgba(0,0,0,.25);position:relative;flex:none;}
+  .switch.on{background:var(--primary);}
+  .switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,35,11,.2);}
+  .switch.on::after{left:24px;}
+  .note{font-size:12px;color:var(--text-3);}
+  .row{display:flex;align-items:center;}
+  .gap8{gap:8px;} .gap12{gap:12px;} .gap16{gap:16px;}
+  .grow{flex:1;}
+  table{width:100%;border-collapse:collapse;font-size:14px;}
+  th{text-align:left;font-weight:600;color:var(--text);background:#fafafa;padding:12px 16px;border-bottom:1px solid var(--border-2);}
+  td{padding:12px 16px;border-bottom:1px solid var(--border-2);color:var(--text);vertical-align:middle;}
+  tbody tr:hover{background:#fafafa;}
+  .sider{width:208px;flex:none;background:var(--bg-container);border-right:1px solid var(--border-2);min-height:900px;padding:16px 12px;}
+  .brand{display:flex;align-items:center;gap:8px;padding:4px 12px 16px;font-weight:600;font-size:15px;}
+  .logo{width:24px;height:24px;border-radius:var(--radius);background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;}
+  .menu-item{height:40px;border-radius:var(--radius);padding:0 12px;display:flex;align-items:center;gap:8px;color:var(--text);cursor:pointer;}
+  .menu-item:hover{background:#f5f5f5;}
+  .menu-item.active{background:var(--primary-bg);color:#0958d9;font-weight:600;}
+  .tabs{display:flex;gap:24px;border-bottom:1px solid var(--border-2);}
+  .tab{padding:10px 0;color:var(--text-2);cursor:pointer;position:relative;}
+  .tab.active{color:var(--primary);font-weight:600;}
+  .tab.active::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--primary);}
+</style>
+</head>
+<body>
+<div style="max-width:1160px;margin:0 auto;padding:28px 24px 40px;">
+  <div style="max-width:1160px;margin:0 auto;padding:12px 24px 0;color:rgba(0,0,0,.45);font-size:12px;">变体 A · 单栏一页到底：检索与资料在同一页向下排。样张覆盖标题、检索、结果、资料表格；不覆盖上传进度、删除确认框、详情抽屉。</div>
+  <div class="row" style="justify-content:space-between;align-items:flex-end;margin:20px 0;">
+    <div>
+      <h1 class="h1">向量知识库</h1>
+      <div class="muted" style="margin-top:4px;">5 份资料 · 332 个知识块 · 512 维</div>
+    </div>
+    <div class="row gap8">
+      <button class="btn btn-lg">查看库信息</button>
+      <button class="btn btn-primary btn-lg">上传资料</button>
+    </div>
+  </div>
+  
+  <div class="card" style="margin-bottom:16px;">
+    <div class="row gap12">
+      <input class="input" placeholder="输入要查的内容，例如「容量水位怎么算」" style="height:40px;" />
+      <button class="btn btn-primary btn-lg" style="flex:none;">检索</button>
+    </div>
+    <div class="row gap12" style="margin-top:12px;">
+      <div class="select">全部块类型</div>
+      <div class="select" style="min-width:140px;">全部资料</div>
+      <div class="row gap8" style="margin-left:auto;">
+        <span class="note">检索增强（重排 + 上下文）</span>
+        <div class="switch on"></div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="card" style="margin-bottom:16px;">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+      <span class="note">找到 3 条结果 · 用时 128 ms</span>
+      <span class="tag tag-blue">enhanced</span>
+    </div>
+
+    <div class="row gap12" style="align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border-2);">
+      <div class="avatar">0.82</div>
+      <div class="grow">
+        <div class="row gap8" style="margin-bottom:4px;">
+          <span style="font-weight:600;">技术白皮书.pdf</span>
+          <span class="muted">›</span>
+          <span class="muted">第三章 容量规划</span>
+          <span class="tag">text</span>
+          <span class="tag">块 12 / 128</span>
+        </div>
+        <div style="color:var(--text-2);">容量水位以 CPU 与内存的长期分位数为准，超过警戒线需要提前扩容；扩容窗口安排在季度初……</div>
+        <div style="margin-top:8px;"><button class="btn btn-sm btn-text">查看详情</button></div>
+      </div>
+    </div>
+
+    <div class="row gap12" style="align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border-2);">
+      <div class="avatar">0.76</div>
+      <div class="grow">
+        <div class="row gap8" style="margin-bottom:4px;">
+          <span style="font-weight:600;">架构示意图.png</span>
+          <span class="muted">›</span>
+          <span class="muted">图 1</span>
+          <span class="tag">image</span>
+          <span class="tag">块 1 / 3</span>
+        </div>
+        <div class="row gap12" style="margin-top:2px;">
+          <div class="thumb"></div>
+          <div style="color:var(--text-2);">架构示意：文件 → Markdown → AST → 分块 → 向量库 + 原文库。</div>
+        </div>
+        <div style="margin-top:8px;"><button class="btn btn-sm btn-text">查看详情</button></div>
+      </div>
+    </div>
+
+    <div class="row gap12" style="align-items:flex-start;padding:12px 0;">
+      <div class="avatar">0.71</div>
+      <div class="grow">
+        <div class="row gap8" style="margin-bottom:4px;">
+          <span style="font-weight:600;">产品手册.md</span>
+          <span class="muted">›</span>
+          <span class="muted">部署要求</span>
+          <span class="tag">text</span>
+          <span class="tag">块 8 / 44</span>
+        </div>
+        <div style="color:var(--text-2);">最低要求 2 核 4 GB；图片编码是主要耗时，建议把并发控制在 2 以内……</div>
+        <div style="margin-top:8px;"><button class="btn btn-sm btn-text">查看详情</button></div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="card" style="padding:20px 20px 8px;">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+      <div class="row gap8">
+        <h2 class="h2">资料</h2>
+        <span class="tag">5 份</span>
+      </div>
+      <span class="note">原件不入库：删除后需要重新上传</span>
+    </div>
+    <table>
+      <thead>
+        <tr><th style="width:38%;">文件名</th><th>类型</th><th>知识块</th><th>大小</th><th>入库时间</th><th style="width:150px;">操作</th></tr>
+      </thead>
+      <tbody>
+        <tr><td style="font-weight:500;">技术白皮书.pdf</td><td><span class="tag tag-blue">PDF</span></td><td>128</td><td>2.4 MB</td><td class="muted">2026-11-20 14:32</td><td><button class="btn btn-sm btn-text">详情</button><button class="btn btn-sm btn-text" style="color:var(--error);">删除</button></td></tr>
+        <tr><td style="font-weight:500;">产品手册.md</td><td><span class="tag tag-blue">MD</span></td><td>44</td><td>18 KB</td><td class="muted">2026-11-21 09:10</td><td><button class="btn btn-sm btn-text">详情</button><button class="btn btn-sm btn-text" style="color:var(--error);">删除</button></td></tr>
+        <tr><td style="font-weight:500;">销售数据.xlsx</td><td><span class="tag tag-blue">XLSX</span></td><td>96</td><td>512 KB</td><td class="muted">2026-11-22 16:05</td><td><button class="btn btn-sm btn-text">详情</button><button class="btn btn-sm btn-text" style="color:var(--error);">删除</button></td></tr>
+        <tr><td style="font-weight:500;">架构示意图.png</td><td><span class="tag tag-blue">PNG</span></td><td>3</td><td>240 KB</td><td class="muted">2026-11-23 11:47</td><td><button class="btn btn-sm btn-text">详情</button><button class="btn btn-sm btn-text" style="color:var(--error);">删除</button></td></tr>
+        <tr><td style="font-weight:500;">服务说明.docx</td><td><span class="tag tag-blue">DOCX</span></td><td>61</td><td>890 KB</td><td class="muted">2026-11-24 08:20</td><td><button class="btn btn-sm btn-text">详情</button><button class="btn btn-sm btn-text" style="color:var(--error);">删除</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</body>
+</html>

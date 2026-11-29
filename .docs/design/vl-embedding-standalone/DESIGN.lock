@@ -1,0 +1,7 @@
+design: .docs/design/vl-embedding-standalone/variant-b.html
+sha256: 9e1f9a8ebf26bc30d591cf67ac715bde2de6c93962b4164fe1cd7f26929e1e55
+viewport: 1440x900
+approved_at: 2026-11-29T17:12:00+08:00
+approved_by: 用户
+approved_quote: 「行，按你的推荐」
+coverage: 左侧导航外壳 + 检索页（标题/统计行/检索条/过滤行/增强开关/结果列表）。资料页表格形态沿用 variant-a.html 同一张表格（B 未单独绘制该页）；未覆盖：上传进度、删除确认框、详情抽屉、空库、报错态、窄屏

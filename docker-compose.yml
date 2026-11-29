@@ -1,0 +1,67 @@
+# vlEmbedding 独立部署编排（不依赖任何外部平台的文件）。
+#
+#   docker compose up -d --build     # 起 api（页面 + REST）与 mcp（MCP 端点）
+#   docker compose ps                # 两个都应是 healthy
+#
+# 两个服务用同一个镜像、只差 command（见 Dockerfile 顶部的说明）：
+#   api  python -m web.backend.main          8001  存储的唯一所有者（Qdrant + doc_store + 模型 + 页面）
+#   mcp  python mcp_server.py                8103  纯 HTTP 代理，不挂数据卷
+#
+# 前置：models/gemmaEmbedding/ 必须在构建上下文里（镜像直接 COPY 它，构建期不联网）：
+#   python tools/fetch_model.py --out models/gemmaEmbedding
+# 它是部署资产，不进 git（见 .gitignore）。
+
+name: vl-embedding
+
+services:
+  api:
+    image: vl-embedding:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vl-embedding-api
+    restart: unless-stopped
+    ports:
+      # 页面与 REST 同端口：http://<主机>:8001/ 是界面，/api/** 是接口，/meta 是元信息
+      - "8001:8001"
+    volumes:
+      # Qdrant 本地文件 + SQLite 原文库，都在这个卷里（备份请单独做）
+      - vl_embedding_data:/data
+    environment:
+      - EMBEDDING_MODEL_PATH=/model
+      - EMBEDDING_QDRANT_PATH=/data/qdrant
+      - EMBEDDING_DOC_STORE_PATH=/data/doc_store.db
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  mcp:
+    image: vl-embedding:latest
+    depends_on:
+      api:
+        condition: service_healthy
+    container_name: vl-embedding-mcp
+    restart: unless-stopped
+    ports:
+      # MCP 客户端直连：http://<主机>:8103/mcp（streamable-http，无状态）
+      - "8103:8103"
+    environment:
+      - EMBEDDING_API_URL=http://api:8001
+      # 拼"给人点开"的图片绝对 URL 用的对外地址。MCP 客户端在别的机器上时，
+      # 这里要写成那台机器能访问到的地址（例如 http://192.168.1.10:8001）。
+      - EMBEDDING_PUBLIC_URL=${VL_EMBEDDING_PUBLIC_URL:-http://127.0.0.1:8001}
+      - EMBEDDING_MCP_PORT=8103
+    # 刻意不挂 vl_embedding_data：MCP 只是 HTTP 代理，不该能打开存储
+    command: ["python", "mcp_server.py"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8103/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  vl_embedding_data:
