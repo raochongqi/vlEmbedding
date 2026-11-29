@@ -69,6 +69,7 @@ export default function AppShell({ view, onChange, stats, children }: AppShellPr
 
         <Menu
           mode="inline"
+          inlineIndent={12}
           selectedKeys={[view]}
           items={MENU_ITEMS}
           onClick={({ key }) => onChange(key as ViewKey)}

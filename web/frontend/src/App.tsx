@@ -1,4 +1,4 @@
-import { App as AntApp, ConfigProvider } from 'antd';
+import { Alert, App as AntApp, Button, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -9,7 +9,7 @@ import MaterialsView from './components/MaterialsView';
 import NodeDetailDrawer from './components/NodeDetailDrawer';
 import SearchView from './components/SearchView';
 import { errorMessage, getCollectionInfo, listFiles } from './api';
-import { libraryStats } from './format';
+import { siderStats } from './format';
 import type { CollectionInfo, FileInfo } from './types';
 
 /**
@@ -102,11 +102,31 @@ function KnowledgeApp() {
   }, [reloadInfo]);
 
   const origin = window.location.origin;
-  const stats = libraryStats(files.length, info?.node_count ?? 0, info?.vector_size ?? 0);
-
+  const unavailable = filesError !== null;
+  const stats = siderStats(
+    unavailable,
+    files.length,
+    info?.node_count ?? 0,
+    info?.vector_size ?? 0,
+  );
 
   return (
     <AppShell view={view} onChange={setView} stats={stats}>
+      {unavailable ? (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="读不到资料清单"
+          description={filesError}
+          action={
+            <Button size="small" onClick={() => void reloadFiles()}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
+
       {view === 'search' ? (
         <SearchView
           files={files}
@@ -133,6 +153,7 @@ function KnowledgeApp() {
           error={infoError}
           onReload={() => void reloadInfo()}
           fileCount={files.length}
+          unavailable={unavailable}
         />
       ) : null}
 

@@ -1,4 +1,4 @@
-# vlEmbedding 独立部署编排（不依赖 dataManager 的任何文件）。
+# vlEmbedding 独立部署编排（不依赖任何外部平台的文件）。
 #
 #   docker compose up -d --build     # 起 api（页面 + REST）与 mcp（MCP 端点）
 #   docker compose ps                # 两个都应是 healthy

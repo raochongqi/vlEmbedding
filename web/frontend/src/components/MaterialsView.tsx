@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Empty, Flex, Progress, Space, Table, Tag, Typography, Upload } from 'antd';
+import { App, Button, Card, Empty, Flex, Progress, Space, Table, Tag, Typography, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRef, useState } from 'react';
 
@@ -209,7 +209,7 @@ export default function MaterialsView({ files, loading, error, onReload, onOpenM
       width: 150,
       render: (_: unknown, row: MaterialRow) => (
         <Space size={0}>
-          <Button size="small" type="link" onClick={() => onOpenMaterial(row.fileId)}>
+          <Button size="small" type="text" onClick={() => onOpenMaterial(row.fileId)}>
             详情
           </Button>
           <Button size="small" type="link" danger onClick={() => remove(row)}>
@@ -273,25 +273,12 @@ export default function MaterialsView({ files, loading, error, onReload, onOpenM
         </Card>
       ) : null}
 
-      {error !== null ? (
-        <Alert
-          type="error"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="读不到资料清单"
-          description={error}
-          action={
-            <Button size="small" onClick={onReload}>
-              重试
-            </Button>
-          }
-        />
-      ) : null}
-
       <Card style={{ borderRadius: 8 }} styles={{ body: { padding: '16px 20px 4px' } }}>
         <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
           <Space size={8}>
-            <Typography.Text strong>资料</Typography.Text>
+            <Typography.Text strong style={{ fontSize: 16 }}>
+              资料
+            </Typography.Text>
             <Tag>{files.length} 份</Tag>
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>

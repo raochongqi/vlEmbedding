@@ -13,12 +13,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from web.backend.main import FRONTEND_DIST, app as real_app, mount_frontend
+from web.backend.main import mount_frontend
 
 INDEX_HTML = "<!doctype html><title>page</title><div id=root>page-index</div>"
 
@@ -82,16 +81,39 @@ def test_missing_dist_is_not_mounted(tmp_path: Path) -> None:
     with TestClient(app) as client:
         assert client.get("/").status_code == 404
 
-def test_real_app_mounts_page_when_dist_exists() -> None:
-    """``web/backend/main.py`` 末尾那次调用真的接上了（接线测试）。
+def test_create_app_mounts_page(tmp_path: Path) -> None:
+    """``create_app(dist_dir)`` 真的把产物挂上去了（接线测试，不依赖真实构建产物）。
 
-    ``mount_frontend`` 自己测对了，不等于主应用调了它——漏掉那行调用时四个函数测试
-    全绿、页面却是 404。这里直接看主应用的路由表。
-
-    产物目录不存在（没跑过 ``npm run build`` 的环境）时跳过：那不说明接线错了。
+    之前那版断言「真实 app 里有 static 挂载」，产物不存在时只能 skip——而 dist 不进 git，
+    所以主干/CI 的常态就是 skip。现在把目录作为参数传进来，这条在任何环境都必须执行。
     """
-    if not FRONTEND_DIST.is_dir():
-        pytest.skip(f"{FRONTEND_DIST} 不存在（先 npm run build）")
+    from web.backend.main import create_app
 
-    static_mounts = [route for route in real_app.routes if getattr(route, "name", "") == "static"]
-    assert static_mounts, "主应用没有挂载前端产物"
+    app = create_app(_dist(tmp_path))
+
+    # 不进入 lifespan：这里只验路由与静态托管，不需要模型与存储
+    client = TestClient(app)
+    assert "page-index" in client.get("/").text
+    assert client.get("/meta").json()["name"] == "Embedding Web UI"
+
+
+def test_create_app_without_dist_serves_no_page(tmp_path: Path) -> None:
+    """产物不存在时 ``/`` 是 404，但 ``/meta`` 照常（应用级路由与产物无关）。"""
+    from web.backend.main import create_app
+
+    client = TestClient(create_app(tmp_path / "nope"))
+    assert client.get("/").status_code == 404
+    assert client.get("/meta").status_code == 200
+
+
+def test_router_order_meta_before_mount(tmp_path: Path) -> None:
+    """``/meta`` 注册在挂载之前：页面占 ``/`` 不会把应用级路由一起吃掉。"""
+    from web.backend.main import create_app
+
+    client = TestClient(create_app(_dist(tmp_path)))
+    assert client.get("/meta").json() == {
+        "name": "Embedding Web UI",
+        "version": "0.1.0",
+        "docs": "/docs",
+    }
+    assert "page-index" in client.get("/").text

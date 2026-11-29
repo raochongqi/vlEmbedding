@@ -14,6 +14,8 @@ export interface LibraryViewProps {
   onReload: () => void;
   /** 资料份数（为空库时兜底展示） */
   fileCount: number;
+  /** 资料清单是否读不到（此时不能把「空」当成结论） */
+  unavailable?: boolean;
 }
 
 /**
@@ -22,7 +24,14 @@ export interface LibraryViewProps {
  * @param props 集合信息、加载态、错误、重载、资料份数
  * @returns 库信息页
  */
-export default function LibraryView({ info, loading, error, onReload, fileCount }: LibraryViewProps) {
+export default function LibraryView({
+  info,
+  loading,
+  error,
+  onReload,
+  fileCount,
+  unavailable = false,
+}: LibraryViewProps) {
   return (
     <div>
       <Flex justify="space-between" align="flex-end" style={{ marginBottom: 16 }}>
@@ -45,6 +54,12 @@ export default function LibraryView({ info, loading, error, onReload, fileCount 
       <Card style={{ borderRadius: 8 }}>
         {loading ? (
           <Spin />
+        ) : info === null && unavailable ? (
+          <Empty
+            description={
+              <span style={{ color: 'rgba(0, 0, 0, 0.45)' }}>读不到资料清单，库信息暂时不可信。</span>
+            }
+          />
         ) : info === null ? (
           <Empty
             description={

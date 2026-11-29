@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, buildQueryBody, errorMessage, imageUrl } from './api';
+import { ApiError, buildQueryBody, effectiveEnhanced, errorMessage, imageUrl } from './api';
 
 describe('buildQueryBody', () => {
   it('builds_query_body', () => {
@@ -31,6 +31,16 @@ describe('buildQueryBody', () => {
     });
     expect('file_id' in body).toBe(false);
     expect('block_type' in body).toBe(false);
+  });
+
+  it('filters_only_uses_single_stage', () => {
+    // 只选过滤条件时（没有词）增强必须降级：两阶段检索没有查询向量，后端会 400
+    const body = buildQueryBody({ text: '   ', enhanced: true, blockType: 'image' });
+    expect(body.enhanced).toBe(false);
+    expect(body.block_type).toBe('image');
+    expect(effectiveEnhanced('容量水位', true)).toBe(true);
+    expect(effectiveEnhanced('', true)).toBe(false);
+    expect(effectiveEnhanced('容量水位', false)).toBe(false);
   });
 
   it('keeps_real_filters', () => {

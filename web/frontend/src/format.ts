@@ -72,6 +72,40 @@ export function stripEmbeddedImages(markdown: string): string {
 }
 
 /**
+ * 侧栏底部要显示的内容。
+ *
+ * 读不到清单时**不能**退化成「0 份资料」——那会被读成「库是空的」，
+ * 而实际情况是「不知道」。这一句是这三个视图里唯一还在骗人的地方，所以单独拎出来测。
+ *
+ * @param unavailable 资料清单是否读取失败
+ * @param fileCount 资料份数
+ * @param nodeCount 知识块数
+ * @param vectorSize 向量维度
+ * @returns 每项一行的统计文案
+ */
+export function siderStats(
+  unavailable: boolean,
+  fileCount: number,
+  nodeCount: number,
+  vectorSize: number,
+): string[] {
+  return unavailable ? ['读不到资料清单'] : libraryStats(fileCount, nodeCount, vectorSize);
+}
+
+/**
+ * 检索结果为空时给用户的那句话。
+ *
+ * 空结果不等于出错：库是空的、或说法与资料对不上，都落在这一句上，
+ * 所以它必须同时给出「换个说法」与「先传资料」两个动作。
+ *
+ * @param total 结果条数
+ * @returns 条数为 0 时的说明；有结果时返回空串（调用方据此决定是否显示空态）
+ */
+export function resultEmptyText(total: number): string {
+  return total === 0 ? '没有找到相关内容。换个说法，或者先把资料传进来。' : '';
+}
+
+/**
  * 侧栏底部的库统计（每项一行，与设计件一致）。
  *
  * @param fileCount 资料份数

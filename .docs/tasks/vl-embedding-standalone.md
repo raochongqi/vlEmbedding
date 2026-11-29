@@ -324,6 +324,27 @@ $ MCP initialize 200，serverInfo.name=vl-embedding
 $ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/assets/index-*.js  -> 200 (1,101,038 B)
 ```
 
+### 2.3.1 修复后复跑（G4 第 1 轮）
+
+```
+$ .\.venv\Scripts\python.exe -m pytest tests/test_web_api.py tests/test_static_page.py -q
+42 passed in 211.43s
+exit 0
+
+$ cd web/frontend && npm test
+Test Files  5 passed (5)
+     Tests  22 passed (22)
+exit 0
+
+$ cd web/frontend && npm run build        # tsc --noEmit + vite build
+✓ built in 7.70s
+exit 0
+```
+
+容器复跑（F1/AC10，最终代码）：重建镜像后 `compose up` 两个 healthy；`/` 200 text/html、
+`/assets/*.js` 200（1,100,xxx B）、`/meta` 正常、容器内 `/health` 指向 `/data/qdrant`、MCP `/health` 正常。
+详见 §4 末行与 §2.7。
+
 ### 2.4 设计一致性（设计件 `.docs/design/vl-embedding-standalone/variant-b.html`，1440x900）
 
 看图助手第一轮（三张图：design.png / after-search.png / after-materials.png）给出的差异，逐项处理：
@@ -353,6 +374,11 @@ $ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/assets/index-*.js
 - 设计件渲染：`.dsh-tmp/vl-embedding-standalone/evidence/design.png`
 - 实现·检索页：`.dsh-tmp/vl-embedding-standalone/evidence/after-search.png`
 - 实现·资料页：`.dsh-tmp/vl-embedding-standalone/evidence/after-materials.png`
+- 实现·上传进度（入库队列：processing → 已入库 13 个知识块）：`after-upload.png`
+- 实现·删除确认（写明 13 个知识块会消失、原件不在本系统）：`after-delete.png`
+- 实现·服务端报错（坏 docx → 队列里是服务端原话 `File is not a zip file`）：`after-error.png`
+- 实现·清单读取失败（三视图共用的红条 + 侧栏不再谎报「0 份资料」）：`after-list-error.png`
+- 实现·容器首页（容器内 `dist` 产物在跑）：`after-container-page.png`
 
 ### 2.4.1 第二轮看图
 
@@ -388,6 +414,8 @@ $ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/assets/index-*.js
    `test_api_routes_win_over_mount` 断言的是 `/api/ping` 仍返回 JSON 且 `/` 仍是页面（两条断言都在，不是只看页面）；
    `confirm_text_counts_blocks` 断言的是三处：份数、知识块数、「原件不在本系统」。没有「名字说 A、断言只测 B」的条目。
 4. **注释 vs 事实**：`git grep -n -i datamanager` → 0 命中（`.docs` 除外）；`git grep -n 'deploy/'` → 0 命中；
+   **更正（复核轮）**：首轮写这句时 `docker-compose.yml:1` 还有一处「不依赖 dataManager 的任何文件」的注释（审核 F6 抓到），
+   已改成「不依赖任何外部平台的文件」，现在 `git grep -n -i datamanager -- ':!.docs'` 才是真的 0 命中。
    新建的 compose 里 `EMBEDDING_PUBLIC_URL` 的注释与实际消费者（MCP 进程）一致；README 里「`/` 是页面、`/meta` 才是元信息」与实测一致（见 2.3）。
 5. **静默路径**：入库失败有三种落法但都可见 —— 非 2xx（`ApiError` → 队列里显示服务端原话）、事件流里的 `error`（队列标红）、
    事件流结束却没有结果（显示「事件流结束了但没有结果」）。读资料清单失败 → 表格上方红条 + 重试；检索失败 → 红条 + 服务端原文；
@@ -431,6 +459,9 @@ $ docker images | Select-String 'vl-embedding'
 vl-embedding  latest  standalone-check（本机验证用的 tag，仓库里没有引用）
 ```
 
+复核轮（G4）收尾：容器与镜像再次收掉（`compose down -v` + `docker rmi`，镜像与卷均无残留）；
+本地开发服务与 Chrome 页面未常驻；`models/` 在容器验收后由实体拷贝恢复为 junction。
+
 临时产物（全部在 git 忽略范围内，随 worktree 消失）：
 
 - `.dsh-tmp/vl-embedding-standalone/`：smoke 工程（技术栈验证）、`run/`（本地 qdrant/doc_store/fixture）、`evidence/`（三张截图）
@@ -444,42 +475,90 @@ vl-embedding  latest  standalone-check（本机验证用的 tag，仓库里没�
      合并提交的 `Review:` 从这里抄，是审核者的会话 id，不是审核提交号。
      审核者写下面各轮，逐条编号，四要素：位置 / repro / 期望 / 实际（+影响）。 -->
 
-### 3.1 第 1 轮
+### 3.1 第 1 轮（ref `de9869c..46301b6`，2026-11-29T18:05+08:00）
 
-```
-F1(P0) <file:line> | repro: <命令/测试> | 期望: <…> | 实际: <…> | 影响: <用户会怎样>
-```
+**判定：需修**　P0 × 0 ／ P1 × 4 ／ P2 × 7（P3 观察另列，不作打回理由）
 
-没有 finding 就写「无」。判定：<可合并 / 需修>（不要预填一个结论；预填的 finding 和结论会被当成真的读）
+必测项（T3 按 T2 全套）：
+
+| 项 | 结果 | 依据 |
+|---|---|---|
+| C1 验收对账 | **不过** | AC1–AC4、AC7、AC10、AC11 有钉；AC5/AC8/AC9 的截图钉缺失（F1）；AC6 空态文案零钉（F2） |
+| C2 变异抽查 | 通过 | 我另做 M1/M2/M3（非 owner 自报的五条），各自红在预期那条，`git checkout --` 后 `git status --porcelain` 为空 |
+| C3 接线 | **半过** | 页面接线 `main.py:148` 有测试，但无 dist 时 skip（F5）；前端视图接线靠截图，无测试（可接受，已记 F1） |
+| C4 静默路径 | **不过** | 清单请求失败在检索页 / 库信息页无声（F4）；增强 + 只选过滤恒 400（F11，有文案） |
+| C5 话术核对 | **不过** | §2.5「datamanager 0 命中」不成立（F6）；其余核对见下「已核到的声称」 |
+| C6 复跑门禁 | 通过 | `pytest tests/test_static_page.py` 5 passed；`-k TestMeta` 4 passed；`tests/test_mcp_proxy.py` 16 passed；`cd web/frontend && npm test` 19 passed；`npm run build` exit 0（tsc 含 `src/**/*.test.ts`） |
+| C7 真机 | **不过** | 检索 / 资料 / 容器首页各一张可证；上传 / 删除 / 报错态无图（F1） |
+| C8 模块边界 | 通过 | 本仓无层级测试（N/A）；`git grep "fetch(" -- web/frontend/src ':!api.ts'` 空（`api.ts` 确是唯一客户端）；无 `: any`；`mount_frontend` 是唯一新增 Python 公开符号且在 :148 被调用；§1.4「建接口」三处缝与代码一一对应 |
+| D1 设计一致 | **不过** | 菜单文字缩进（F3）、详情按钮颜色（F7）、资料卡标题字号（F8）；F9/F10 是已申报偏离，需用户裁定 |
+
+已核到的声称（抽查通过）：`deploy/` 残留 0 命中；`EMBEDDING_PUBLIC_URL` 确实由 MCP 进程（`src/api_client.py:43`）消费，与 compose 注释一致；`/meta` 在 `main.py:96`、挂载调用在 `:148`；`docker compose config` 合法（8001→8001、8103→8103、`/data` 只挂 api）；`constants.ts` 的 100MB 与 10 个扩展名与 `web/backend/config.py:63-68` 逐项一致；README「页面 / `/meta` / 2 个只读工具」与实现一致。
+
+---
+
+F1(P1) `web/frontend/**.tsx` 的真机证据缺失（位置：`.dsh-tmp/vl-embedding-standalone/evidence/`；任务文档 §1.7 AC5/AC8/AC9、§1.8「4 张同视口截图」） | repro: `Get-ChildItem -Recurse .dsh-tmp/vl-embedding-standalone/evidence -Filter after-*.png` → 只有 after-search / after-materials / after-container-page | 期望: after-upload.png、after-delete.png、after-error.png 各在，或 §2 写「未验收 + 原因」 | 实际: 三张都没有，§2 也没写 | 影响: 上传进度、删除确认、服务端报错这三处用户可见行为没有任何真机证据；守它们的只有纯函数单测（`parses_split_events` / `confirm_text_counts_blocks` / `maps_error_message`），接线坏了不会红。
+
+F2(P1) `web/frontend/src/components/ResultList.tsx:53-61`（空结果文案） | repro: `git grep -n "没有找到" -- web/frontend/src` 只命中实现；5 个 `*.test.ts` 无一断言它；截图也无空结果状态 | 期望: AC6「空结果给明确文案」被一条测试或一张截图钉住 | 实际: AC6 的钉（`builds_query_body` + after-search.png）只覆盖「有结果」那一半 | 影响: 空库用户唯一看到的解释文案被改坏或删掉，没有任何门禁能发现。
+
+F3(P1) `web/frontend/src/components/AppShell.tsx:70-76`（Menu 文字缩进） | repro: 两张 1440×900 原图取像素 —— design.png「资料」文字 x=25、「库信息」x=24；after-search.png 同两项 x=37（选中块两侧都是 12..194，盒子一致） | 期望: 标签距选中块左边 12px（variant-b `.menu-item{padding:0 12px}`，item 自 12 起 ⇒ 文字 24） | 实际: 文字 37，即 antd Menu 默认 `itemPaddingInline:24` | 影响: 三条导航标签整体右移 ~13px，与选中块的关系与设计件明显不同；§2.4.1「菜单项 [12,60,183,40] 与设计件逐项相等」只比了盒子、没比文字。
+
+F4(P1) `web/frontend/src/App.tsx:59-70`（`filesError` 只传给 MaterialsView）、`:120-127`、`components/LibraryView.tsx:48-55` | repro: 停掉 api（或让 `GET /api/admin/files` 返回 500）后刷新 `/` —— 检索页无任何提示、侧栏「0 份资料」、库信息页「库还是空的（0 份资料）」；只有资料页有红条 + 重试 | 期望: 三个视图都能看到「读不到资料清单」并给重试 | 实际: 检索页 / 库信息页把「读取失败」渲染成「空库」 | 影响: 用户会以为资料丢了、库是空的——这是最容易被当成数据事故的静默路径，而资料页的红条救不了默认落在检索页的人。
+
+F5(P2) `tests/test_static_page.py:86-97`（`if not FRONTEND_DIST.is_dir(): pytest.skip`） | repro: `Move-Item web/frontend/dist web/frontend/dist.bak; pytest tests/test_static_page.py -q` → **4 passed, 1 skipped**（还原后 5 passed） | 期望: 无论 dist 在不在，删掉 `main.py:148` 都有一条测试红 | 实际: dist 不存在时唯一钉住那一行的接线测试直接跳过，而 `dist` 被 `.gitignore:64` 排除 ⇒ 主干 / CI 的常态正是「不存在」 | 影响: 合并后主干跑全量时这条是 skip 不是 pass；漏掉那行调用只有 AC10 的手工容器验收能兜底。
+
+F6(P2) 任务文档 §2.5 第 4 条 vs `docker-compose.yml:1` | repro: `git grep -n -i datamanager -- ':!.docs'` → 1 命中（`docker-compose.yml:1`「不依赖 dataManager 的任何文件」） | 期望: 0 命中，或 §2.5 写成「只剩 1 处说明性注释」 | 实际: 1 处注释 | 影响: 这条声称被当作 R12「完全移除」的验收口径；不修会让下一次比对误以为已清干净。
+
+F7(P2) `web/frontend/src/components/MaterialsView.tsx:212-214`（`type="link"`） | repro: after-materials.png 取色「详情」文字主色 (44,132,255)≈#1677ff；`.docs/design/vl-embedding-standalone/variant-a.html:168` 是 `.btn.btn-sm.btn-text`（color: var(--text)） | 期望: 深色文字按钮（与 ResultList 的「查看详情」同一处理） | 实际: 蓝色链接 | 影响: 同一个「详情」动作在检索页是深色文字按钮、在资料页是蓝链接；检索页那处正是 owner 按设计件改过的，资料页这处漏了。
+
+F8(P2) `web/frontend/src/components/MaterialsView.tsx:294`（`Typography.Text strong` = 14px） vs variant-a.html:158 的 `.h2{font-size:16px;font-weight:600}` | repro: after-materials.png「资料」字高约 14px | 期望: 16px/600 | 实际: 14px/600 | 影响: 卡片标题层级比设计件弱 2px（细节；可与 F9/F10 一起走裁定或直接修）。
+
+F9(P2·已申报，待用户裁定) `web/frontend/src/components/MaterialsView.tsx:198` 列名「原文长度」 vs variant-a.html:165 `<th>大小</th>` | repro: 对照设计件与 after-materials.png | 期望: 与设计件一致，或用户明确认可改名 | 实际: 已写进 §2.4「已知差异」，理由成立（`content_length` 是 Markdown 字符数不是文件字节），但**没有任何用户话** | 影响: 用户看到的是设计件之外的列名；按技能「偏离由用户裁定」，§5 必须有一句裁定，否则结算时按未申报偏离处理。
+
+F10(P2·已申报，待用户裁定) `web/frontend/src/components/SearchView.tsx:111-130` | repro: design.png 两个下拉右侧是实心三角（variant-b `.select::after` border-top），after-search.png 是 antd chevron | 期望: 与设计件一致，或用户裁定 | 实际: 保留 chevron（§2.4 理由：覆写图标与 R1「控件用 antd」冲突） | 影响: 控件细节与设计件不同；同 F9，需要用户一句话。
+
+F11(P2) `web/frontend/src/components/SearchView.tsx:64-67` + `api.ts:203-218` + `web/backend/routers/user.py:75-79` | repro: 清空输入框 → 只选「块类型」→ 保持「检索增强」开（默认开）→ `POST /api/user/query` 返回 400「检索增强需要提供 text 或 image_base64」 | 期望: 只选过滤时自动按元数据模式（`enhanced=false`）走，或像「空文本」那样先拦一句 | 实际: 把服务端 400 原话当报错弹出 | 影响: 页面上两个过滤控件 + 默认开启的增强开关组合成一个必然失败的检索；`buildQueryBody` 的注释把「只按条件浏览」当成支持的路径，但默认状态下走不通。
+
+P3（不作打回理由）：
+
+1. README.md:152「上传（SSE 逐条进度）」：后端只发 2 条事件（`admin.py:76-98`），前端把 processing clamp 到 5–95%，进度条实际从 5% 直接跳 100%。
+2. 空库时侧栏只有「0 份资料」，没有「0 个知识块 / 0 维」（`format.ts:82-91`）；LibraryView 有解释文案，可接受。
+3. 本机 `python mcp_server.py` 默认 8101（README:175/:178）vs 容器 8103（:197）；R13 的宿主端口由 compose 满足，两处并列别混读。
+4. §2.3 的 js 产物 1,100.98 kB 与复跑 1,100.42 kB 差 0.56 kB（文件名一致，结论不变）。
+5. AC10 的 docker 复跑我没做：本机已无 `vl-embedding` 镜像（只剩 `data-manager-vl-embedding:latest`），重建要把 518MB 模型拷进构建上下文；Dockerfile 三分段、`COPY --from=frontend /app/web/frontend/dist` 与 `FRONTEND_DIST` 路径、curl 在 runtime 阶段、`docker compose config` 都对得上，但「容器里 `/` 返回页面」这一条我按 owner 的 §2.3 记录与 after-container-page.png 采信，未复跑。
 
 ---
 
 ## §4 修复记录
 
-<!-- owner 写。对每条 finding 的回应。 -->
+### 4.1 第 1 轮回应（对应 §3.1 的 F1–F11）
 
 | F | 改了什么 | 钉住它的测试 | 变异证据 |
 |---|---|---|---|
+| F1(P1) | 补三张真机截图：`after-upload.png`（入库队列 processing→done）、`after-delete.png`（确认框写明 13 个知识块）、`after-error.png`（坏 docx → 队列显示服务端原话 `File is not a zip file`）；路径写进 §2.4 | 截图 + 其背后的纯函数测试（SSE 解析 / 删除文案 / 错误映射） | 不适用（证据类修复） |
+| F2(P1) | 空结果文案抽成 `format.ts::resultEmptyText(total)`，`ResultList` 用它渲染空态 | `format.test.ts::empty_result_copy`（断言两个动作都在） | 把返回值改成 `''` → 该条红 |
+| F3(P1) | 根因不是 token 而是 antd 给 inline 菜单项加的**内联** `padding-left`：改用 `<Menu inlineIndent={12}>`；先试过 `itemPaddingInline` token 与 CSS 覆写（都被内联样式压过，已撤掉） | 视觉复核：菜单文字 x=24（设计件 24/25），选中块仍 12..194 | 实测 `inline="padding-left: 12px; textLeft=24"` |
+| F4(P1) | `filesError` 提到 `App`：全局红条 + 「重试」（三视图共用，`MaterialsView` 的重复红条删掉）；侧栏改走 `format.ts::siderStats(unavailable,…)`，失败时显示「读不到资料清单」而不是「0 份资料」；`LibraryView` 收 `unavailable`，失败时不再说「库还是空的」 | `format.test.ts::sider_marks_unavailable` + 截图 `after-list-error.png`（检索页：红条 + 侧栏 + 重试） | `siderStats` 忽略 `unavailable` → 该条红 |
+| F5(P2) | `main.py` 拆出 `create_app(dist_dir)`（页面挂载在函数里，`/meta` 等放进 `meta_router`）；接线测试改成「用临时目录构造 app」 | `test_static_page.py::test_create_app_mounts_page`、`::test_create_app_without_dist_serves_no_page`、`::test_router_order_meta_before_mount` | 把 dist 移走 → **7 passed（不再 skip）**；把 `create_app` 里的 `mount_frontend` 去掉 → 2 条红 |
+| F6(P2) | `docker-compose.yml:1` 注释改「不依赖任何外部平台的文件」；§2.5 第 4 条追加更正 | `git grep -n -i datamanager -- ':!.docs'` → 空 | 不适用（文档声称） |
+| F7(P2) | 资料表「详情」由 `type="link"` 改 `type="text"` | 截图取色：`rgba(0,0,0,0.88)`（设计件 `var(--text)`） | 不适用 |
+| F8(P2) | 资料卡标题 16px/600 | 截图 + 实测 `style.fontSize = 16px` | 不适用 |
+| F9(P2) | 保留「原文长度」列名；理由不变，**待用户裁定**（本轮已报文请 parent 转达） | — | 不适用 |
+| F10(P2) | 保留 antd chevron 箭头；**待用户裁定**（同上） | — | 不适用 |
+| F11(P2) | 新增 `api.ts::effectiveEnhanced(text, enhanced)`：没有查询文本时强制单阶段，`buildQueryBody` 用它 | `api.test.ts::filters_only_uses_single_stage`（只选过滤 → `enhanced=false` 且过滤字段保留） | 让 `effectiveEnhanced` 直接返回 `enhanced` → 该条红 |
+| P3-1 | README 页面表里「SSE 逐条进度」改成「SSE 两条事件：processing → done/error，进度条据此显示阶段」 | — | 不适用 |
 
----
+复跑与容器证据见 §2.3.1；三张状态截图与清单失败截图见 §2.4 的清单。
+
+### 4.2 待用户裁定（本轮新增，尚无人话）
+
+- **F9** 资料表列名「原文长度」vs 设计件「大小」：`content_length` 是解析出的 Markdown 字符数，不是上传文件字节数，照抄「大小」会让用户误读体积。
+- **F10** 筛选下拉的箭头：设计件是实心三角，实现保留 antd chevron（覆写图标与「控件用 antd」冲突）。
+
+两条都在 §2.4「已知差异」里有理由，但按技能「偏离由用户裁定」，需要用户一句话；在此之前不结算为已批准。
 
 ## §5 收尾
 
 <!-- parent 写。 -->
 
 - 闸口记录：<G1 通过 … G3 第 n 轮可合并>
-- 裁定：<偏离申报 / 越界 / 无>
-- 合并：`<commit>`，`Review: <审核者标识，从 §3 标题抄：优先会话 id，否则 名字@时间>`
-- 合并后门禁：<绿 / 红 + 处置>
-- 清理：<worktree / 分支 已删，附 list 输出>
-- 遗留：<进队列的编号 + 去向>
-
-### 交接块（parent 换人/上下文耗尽时接这五行）
-
-```
-停在：<G2 第 3 步 / G3 待复审>
-已批：<设计锁 hash 与批准时间>
-未做：<下一步动作，一条命令>
-勿动：<本任务禁区>
-文档：.docs/tasks/vl-embedding-standalone.md §0–§5
-```

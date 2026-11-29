@@ -180,6 +180,21 @@ export async function getNode(
   );
 }
 
+/**
+ * 增强开关的**实际生效值**。
+ *
+ * 只选过滤条件（没有词、没有图）时必须走单阶段：两阶段检索要求一个查询向量，
+ * 后端在没有文本时会以 400 拒绝。界面上「增强」默认开着，所以这里替用户降级，
+ * 而不是把一个必然失败的请求发出去。
+ *
+ * @param text 查询文本
+ * @param enhanced 界面开关的位置
+ * @returns 实际是否走两阶段检索
+ */
+export function effectiveEnhanced(text: string, enhanced: boolean): boolean {
+  return enhanced && text.trim() !== '';
+}
+
 /** 检索表单（界面上的输入）。 */
 export interface QueryForm {
   text: string;
@@ -207,7 +222,7 @@ export function buildQueryBody(
   const body: QueryRequestBody = {
     text: form.text,
     collection,
-    enhanced: form.enhanced,
+    enhanced: effectiveEnhanced(form.text, form.enhanced),
   };
   if (form.limit !== undefined) body.limit = form.limit;
   if (form.fileId) body.file_id = form.fileId;

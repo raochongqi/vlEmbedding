@@ -1,7 +1,7 @@
 import { Button, Card, Empty, Flex, Tag, Typography } from 'antd';
 
 import { imageUrl } from '../api';
-import { stripEmbeddedImages } from '../format';
+import { resultEmptyText, stripEmbeddedImages } from '../format';
 import type { QueryResponse, QueryResult } from '../types';
 
 /** 「enhanced」标签的样式（设计件：浅蓝底 + 1px 蓝描边）。 */
@@ -54,9 +54,7 @@ export default function ResultList({ result, origin, onOpenNode, elapsedMs }: Re
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
-            <span style={{ color: 'rgba(0, 0, 0, 0.45)' }}>
-              没有找到相关内容。换个说法，或者先把资料传进来。
-            </span>
+            <span style={{ color: 'rgba(0, 0, 0, 0.45)' }}>{resultEmptyText(result.total)}</span>
           }
         />
       ) : (
